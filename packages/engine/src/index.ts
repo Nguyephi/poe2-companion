@@ -1,0 +1,19 @@
+/**
+ * @poe2/engine — pure, deterministic calculation functions.
+ * No network, no randomness, no AI. Same inputs always give the same outputs,
+ * so it runs identically in the browser, on the server and in offline jobs.
+ */
+
+export type StatMap = Record<string, number>;
+
+/** Apply the standard PoE modifier order: (base + flat) * (1 + sum(increased)) * product(more). */
+export function applyModifiers(
+  base: number,
+  flat: number,
+  increasedPercent: number[],
+  moreMultipliers: number[],
+): number {
+  const increased = 1 + increasedPercent.reduce((a, b) => a + b, 0) / 100;
+  const more = moreMultipliers.reduce((a, m) => a * (1 + m / 100), 1);
+  return (base + flat) * increased * more;
+}
