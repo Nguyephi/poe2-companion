@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SETTINGS,
   isAllowedOrigin,
-  isAllowedUrl,
   readSettings,
+  serializeSettings,
   validateSettings,
 } from "./settings";
 
@@ -15,7 +15,7 @@ describe("validateSettings", () => {
     ).toBeNull();
   });
 
-  it.each(["D", "", "Alt+", "Ctrl+Alt+C", "alt+control+c", "Alt+Shift+D", "Shift+Alt+d"])(
+  it.each(["D", "", "Alt+", "Ctrl+Alt+C", "alt+control+c", "Ctrl+Alt+Shift+C"])(
     "rejects the hotkey %j",
     (hotkey) => {
       expect(validateSettings({ ...DEFAULT_SETTINGS, hotkey })).not.toBeNull();
@@ -46,13 +46,21 @@ describe("isAllowedOrigin", () => {
 });
 
 describe("readSettings", () => {
-  it("keeps the overlay off unless it was turned on", () => {
-    expect(readSettings(null).showOverlay).toBe(false);
-    expect(readSettings('{"showOverlay":"yes","port":"5000"}')).toEqual(DEFAULT_SETTINGS);
-    expect(readSettings('{"showOverlay":true,"port":5000}')).toMatchObject({
-      showOverlay: true,
-      port: 5000,
-    });
+  it("uses Alt+Shift+D by default", () => {
+    expect(readSettings(null).hotkey).toBe("Alt+Shift+D");
+  });
+
+  it("moves an old file off Alt+D and drops the overlay setting", () => {
+    const old =
+      '{"hotkey":"Alt+D","appUrl":"http://localhost:3000","showOverlay":true,"port":5000}';
+
+    expect(readSettings(old)).toEqual({ ...DEFAULT_SETTINGS, port: 5000 });
+  });
+
+  it("keeps Alt+D when it was chosen after the change", () => {
+    const saved = serializeSettings({ ...DEFAULT_SETTINGS, hotkey: "Alt+D" });
+
+    expect(readSettings(saved).hotkey).toBe("Alt+D");
   });
 
   it("falls back to the defaults for missing, broken or invalid files", () => {
@@ -63,23 +71,5 @@ describe("readSettings", () => {
 
   it("keeps the valid values", () => {
     expect(readSettings('{"hotkey":"Alt+F"}')).toEqual({ ...DEFAULT_SETTINGS, hotkey: "Alt+F" });
-  });
-});
-
-describe("isAllowedUrl", () => {
-  const app = "http://localhost:3000";
-
-  it("allows only the companion app origin", () => {
-    expect(isAllowedUrl("http://localhost:3000/item", app)).toBe(true);
-    for (const url of [
-      "http://localhost:3001/item",
-      "https://localhost:3000/item",
-      "http://localhost:3000.evil.test/",
-      "http://evil.test/?u=http://localhost:3000",
-      "file:///c:/windows",
-      "nonsense",
-    ]) {
-      expect(isAllowedUrl(url, app), url).toBe(false);
-    }
   });
 });

@@ -92,7 +92,7 @@ describe("item server", () => {
     const clients = [await connect(running.port), await connect(running.port)];
     const sent = [{ n: 1 }, { text: "é".repeat(300) }, { text: "x".repeat(70_000) }];
 
-    sent.forEach((message) => running.broadcast(message));
+    expect(sent.map((message) => running.broadcast(message))).toEqual([2, 2, 2]);
 
     for (const { messages, socket } of clients) {
       await expect.poll(() => messages.length).toBe(3);

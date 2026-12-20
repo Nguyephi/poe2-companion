@@ -21,7 +21,8 @@ function setup({ focused = true, copied = ITEM as string | null, previous = "my 
       time += ms;
     }),
     now: () => time,
-    onItem: vi.fn(),
+    onItem: vi.fn(() => 1),
+    log: vi.fn<(step: string) => void>(),
   } satisfies CaptureDeps;
 
   return {
@@ -30,6 +31,7 @@ function setup({ focused = true, copied = ITEM as string | null, previous = "my 
     capture: createCapture(deps),
     clipboard: () => clipboard,
     setClipboard: (text: string) => (clipboard = text),
+    steps: () => deps.log.mock.calls.map(([step]) => step),
     advance: (ms: number) => (time += ms),
   };
 }
@@ -96,12 +98,52 @@ describe("createCapture", () => {
 
   it("does not overwrite something the user copied during the capture", async () => {
     const t = setup();
-    t.deps.onItem.mockImplementationOnce(() => t.setClipboard("copied by the user"));
+    t.deps.onItem.mockImplementationOnce(() => {
+      t.setClipboard("copied by the user");
+      return 1;
+    });
 
     await expect(t.capture()).resolves.toBe("captured");
 
     expect(t.restore).not.toHaveBeenCalled();
     expect(t.clipboard()).toBe("copied by the user");
+  });
+
+  it("logs each step of a capture", async () => {
+    const t = setup();
+
+    await t.capture();
+
+    expect(t.steps()).toEqual([
+      "hotkey pressed",
+      "game focused: yes",
+      "copy sent",
+      "clipboard changed: yes",
+      "sent to 1 browser tab(s)",
+    ]);
+  });
+
+  it("logs why nothing was captured", async () => {
+    const unfocused = setup({ focused: false });
+    await unfocused.capture();
+    expect(unfocused.steps()).toEqual(["hotkey pressed", "game focused: no"]);
+
+    const unchanged = setup({ copied: null });
+    await unchanged.capture();
+    expect(unchanged.steps()).toContain("clipboard changed: no");
+  });
+
+  it("logs a held hotkey only once", async () => {
+    const t = setup();
+    await t.capture();
+    t.deps.log.mockClear();
+
+    for (let i = 0; i < 5; i++) {
+      t.advance(100);
+      await t.capture();
+    }
+
+    expect(t.steps()).toEqual(["hotkey ignored (held down, or pressed again too quickly)"]);
   });
 
   it("does nothing when the clipboard does not change", async () => {

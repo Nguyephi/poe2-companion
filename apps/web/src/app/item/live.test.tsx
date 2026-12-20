@@ -28,7 +28,8 @@ const capture = (name: string) =>
 const enable = () =>
   fireEvent.click(screen.getByRole("checkbox", { name: "Connect to the desktop helper" }));
 
-const latest = () => within(screen.getByRole("region", { name: "Latest capture" }));
+const shownName = () => screen.getByRole("heading", { level: 2 });
+const pasteBox = () => screen.getByLabelText<HTMLTextAreaElement>("Item text");
 const recent = () =>
   within(screen.getByRole("region", { name: "Recent items" }))
     .getAllByRole("button")
@@ -73,10 +74,23 @@ describe("Item page live updates", () => {
 
     for (let i = 1; i <= 12; i++) capture(`Item ${i}`);
 
-    expect(latest().getByRole("heading", { level: 2 })).toHaveTextContent("Item 12");
+    expect(shownName()).toHaveTextContent("Item 12");
     expect(recent()).toHaveLength(10);
     expect(recent()[0]).toBe("Item 12");
     expect(recent()[9]).toBe("Item 3");
+  });
+
+  it("puts a captured item in the paste box, shown once, without moving focus", () => {
+    render(<ItemPage />);
+    enable();
+    open();
+    const focused = document.activeElement;
+
+    capture("Captured");
+
+    expect(pasteBox().value).toContain("Captured");
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(document.activeElement).toBe(focused);
   });
 
   it("can reopen an earlier item, and jumps back when a new one arrives", () => {
@@ -87,10 +101,11 @@ describe("Item page live updates", () => {
     capture("Second");
 
     fireEvent.click(screen.getByRole("button", { name: "First" }));
-    expect(latest().getByRole("heading", { level: 2 })).toHaveTextContent("First");
+    expect(shownName()).toHaveTextContent("First");
+    expect(pasteBox().value).toContain("First");
 
     capture("Third");
-    expect(latest().getByRole("heading", { level: 2 })).toHaveTextContent("Third");
+    expect(shownName()).toHaveTextContent("Third");
   });
 
   it("ignores messages that are not items", () => {
@@ -103,7 +118,8 @@ describe("Item page live updates", () => {
     }
     receive(JSON.stringify({ type: "item", text: "not an item" }));
 
-    expect(screen.queryByRole("region", { name: "Latest capture" })).not.toBeInTheDocument();
+    expect(pasteBox().value).toBe("");
+    expect(screen.queryByRole("region", { name: "Recent items" })).not.toBeInTheDocument();
   });
 
   it("retries with growing gaps until the helper is back", () => {
