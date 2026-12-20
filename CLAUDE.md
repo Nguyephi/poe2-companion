@@ -18,6 +18,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 - Test: `pnpm test`
 - Lint: `pnpm lint`
 - Typecheck: `pnpm typecheck`
+- Format: `pnpm format` (check only: `pnpm format:check`)
 - Build: `pnpm build`
 
 ## Folder structure
@@ -35,11 +36,19 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 ## Workflow rules
 - Never commit directly to `main`. One branch per feature or fix: `feat/<name>`, `fix/<name>`, `docs/<name>`.
 - Open a pull request for every branch. CI and a code review must pass before merging.
+- GitHub ruleset `protect-main` enforces this: `main` needs a PR and a passing `checks` CI job, and blocks force pushes and deletion, with no bypass. It does not enforce review. Renaming the CI job means updating the ruleset.
 - Every feature and bug fix ships with tests. A bug fix starts with a failing test that reproduces it.
 - Run tests, lint, and typecheck before saying work is done.
 - Ask before adding a dependency.
 - Never commit secrets. `.env` is git-ignored; only `.env.example` (placeholder names) is tracked.
 - Extra care and review for anything touching auth, user data, or the GGG OAuth flow.
+
+## Testing policy
+- Unit tests for logic; component tests (React Testing Library) for UI.
+- Later: a Playwright test for each critical flow.
+- A bug fix starts with a failing test that reproduces it.
+- Done means tests, lint and typecheck pass.
+- Review pull requests against `docs/review-checklist.md`.
 
 ## Merging
 Claude Code may merge a pull request only when ALL of these are true:
@@ -59,10 +68,6 @@ How to merge: `gh pr merge <number> --squash --delete-branch`, then `git switch 
 - GGG OAuth registration is currently closed; do not build features that depend on it yet.
 - Respect GGG's API policies and rate limits. Identify the app with a proper User-Agent.
 - Next.js 16 has breaking changes from older versions. Check `node_modules/next/dist/docs/` before writing Next.js code (see `apps/web/AGENTS.md`).
-
-## Known gaps (fix in Phase 5)
-- `apps/web` has no `test` or `typecheck` script yet; lint is not configured for the packages.
-- No CI yet and no branch protection on `main`.
 
 ## Keeping this file useful
 Update this file whenever Claude repeats a mistake or a convention changes.
