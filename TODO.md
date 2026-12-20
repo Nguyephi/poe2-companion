@@ -3,11 +3,11 @@
 One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. Details in `docs/roadmap.md`.
 
 ## M0. Quality foundation (Phase 5)
-- [ ] ESLint + Prettier for the whole workspace, strict TS everywhere `[chore/lint-format]`
-- [ ] Vitest + React Testing Library in `apps/web`, one sample component test; `test`/`typecheck` scripts in every package `[chore/web-tests]`
-- [ ] GitHub Actions CI: install, lint, typecheck, test on push and PR `[chore/ci]`
+- [x] ESLint + Prettier for the whole workspace, strict TS everywhere `[chore/lint-format]`
+- [x] Vitest + React Testing Library in `apps/web`, one sample component test; `test`/`typecheck` scripts in every package `[chore/web-tests]`
+- [x] GitHub Actions CI: install, lint, typecheck, test on push and PR `[chore/ci]`
 - [ ] Branch protection on `main` requiring CI (user does this in GitHub settings)
-- [ ] `docs/review-checklist.md` `[docs/review-checklist]`
+- [x] `docs/review-checklist.md` `[docs/review-checklist]`
 - [ ] Deploy scaffold to Vercel, add non-affiliation notice in the footer `[chore/deploy]`
 
 ## M1. Data pipeline
