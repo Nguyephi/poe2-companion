@@ -1,76 +1,20 @@
 "use client";
 
 import type { ParsedItem } from "@poe2/items";
-import { isSameItem, slotsFor, statDifference, type Change } from "@/lib/compare";
+import { useState } from "react";
+import { annotateEquipped, annotateIncoming, isSameItem, slotsFor } from "@/lib/compare";
 import { itemName } from "@/lib/item-name";
 import { useCharacter } from "./character-provider";
 import { ItemBreakdown } from "./item-breakdown";
 
-function Marker({ up }: { up: boolean }) {
-  return (
-    <>
-      <span aria-hidden>{up ? "▲" : "▼"}</span>
-      <span className="sr-only">{up ? "up" : "down"}</span>
-    </>
-  );
-}
-
-const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
-
-function Changed({ change }: { change: Change }) {
-  return (
-    <li>
-      {change.text}{" "}
-      {change.was && <span className="text-sm text-muted">{`(was ${change.was})`}</span>}
-      {change.deltas.filter(Boolean).map((delta, index) => (
-        <span key={index} className="ml-2 whitespace-nowrap text-muted">
-          <Marker up={delta > 0} /> {signed(delta)}
-        </span>
-      ))}
-    </li>
-  );
-}
-
-function Group({ title, children }: { title: string; children: React.ReactNode[] }) {
-  if (children.length === 0) return null;
-  return (
-    <div>
-      <p className="text-sm text-muted">{title}</p>
-      <ul>{children}</ul>
-    </div>
-  );
-}
-
-function Differences({ incoming, equipped }: { incoming: ParsedItem; equipped: ParsedItem }) {
-  const { gained, lost, changed } = statDifference(incoming, equipped);
-  if (!incoming.unidentified && gained.length + lost.length + changed.length === 0) {
-    return <p>The modifiers and shared defences read the same.</p>;
-  }
-  const line = (text: string, up: boolean) => (
-    <li key={text}>
-      <Marker up={up} /> <span>{text}</span>
-    </li>
-  );
-  return (
-    <div className="flex flex-col gap-2">
-      {incoming.unidentified && <p>Unidentified: its modifiers are not known yet.</p>}
-      <Group title="Changed">
-        {changed.map((change) => (
-          <Changed key={change.text} change={change} />
-        ))}
-      </Group>
-      <Group title="Gained">{gained.map((text) => line(text, true))}</Group>
-      <Group title="Lost">{lost.map((text) => line(text, false))}</Group>
-    </div>
-  );
-}
-
 /**
- * The captured item, beside what the character has in the same slot when that is known. Without a
- * character, or for an item class with no slot, it is just the item.
+ * The captured item. With a character imported, hovering it (or focusing it with the keyboard)
+ * shows what is equipped in the same slot as a tooltip, its lines coloured against this item.
+ * Without a character, or for an item class with no slot, it is just the item.
  */
 export function Appraisal({ item }: { item: ParsedItem }) {
   const { character } = useCharacter();
+  const [comparing, setComparing] = useState(false);
   const slots = slotsFor(item.itemClass);
   if (!character || slots.length === 0) return <ItemBreakdown item={item} />;
 
@@ -95,52 +39,64 @@ export function Appraisal({ item }: { item: ParsedItem }) {
       ? character.build.equipped.find((entry) => entry.slot === "Weapon 2")?.item
       : undefined;
 
+  const showing = comparing && filled.length > 0;
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div
-        className={`grid items-start gap-3 ${filled.length > 1 ? "md:grid-cols-3" : "sm:grid-cols-2"}`}
+        className={`grid items-stretch gap-3 ${showing ? (filled.length > 1 ? "md:grid-cols-3" : "sm:grid-cols-2") : ""}`}
       >
-        <div>
-          <p className="mb-1 text-center text-sm text-muted">New item</p>
-          <ItemBreakdown item={item} />
+        <div className="flex flex-col [&>article]:flex-1">
+          {showing && <p className="mb-1 text-center text-sm text-muted">New item</p>}
+          <ItemBreakdown
+            item={item}
+            against={
+              // With two equipped items the new one would read differently against each.
+              showing && filled.length === 1 ? annotateIncoming(filled[0]!.item, item) : undefined
+            }
+          />
         </div>
-        {filled.map((entry) => (
-          <div key={entry.slot}>
-            <p className="mb-1 text-center text-sm text-muted">{`Equipped: ${entry.slot}`}</p>
-            <ItemBreakdown item={entry.item} />
-          </div>
-        ))}
+        {showing &&
+          filled.map((entry) => (
+            <div key={entry.slot} className="flex flex-col [&>article]:flex-1">
+              <p className="mb-1 text-center text-sm text-muted">{`Equipped: ${entry.slot}`}</p>
+              <ItemBreakdown item={entry.item} against={annotateEquipped(entry.item, item)} />
+            </div>
+          ))}
       </div>
 
-      <section aria-labelledby="comparison" className="frame p-5">
-        <h3 id="comparison" className="mb-2 text-lg font-semibold text-gold">
-          Comparison (estimate)
-        </h3>
-        {empty.length > 0 && <p className="mb-2">{`Nothing equipped in ${empty.join(", ")}.`}</p>}
-        {offHand && (
-          <p className="mb-2">
-            {`A two-handed weapon would also replace ${itemName(offHand)} (Weapon 2), which is not counted here.`}
+      {filled.length > 0 && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={comparing}
+            onClick={() => setComparing((on) => !on)}
+          >
+            {comparing ? "Hide comparison" : "Compare with equipped"}
+          </button>
+        </div>
+      )}
+
+      <div className="text-sm text-muted">
+        {filled.length > 0 && (
+          <p>
+            Compare shows what you have equipped beside this item. On the equipped item, green means
+            the new item would improve that stat, red that it would make it worse, with the change,
+            and gray is a stat the other item does not have.
           </p>
         )}
-        <div className="flex flex-col gap-4">
-          {filled.map((entry) => {
-            const title = `Compared with ${itemName(entry.item)} (${entry.slot})`;
-            return (
-              <div key={entry.slot} role="group" aria-label={title}>
-                <p className="mb-1 font-semibold">{title}</p>
-                <Differences incoming={item} equipped={entry.item} />
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-4 text-sm text-muted">
-          This compares modifier lines (adding together lines worded the same), and armour, evasion
-          and energy shield, quality included, when both items have them. It does not cover weapon
-          damage, attack speed or other base stats, requirements, sockets, or what a change does to
-          your character, so there is no verdict. It cannot tell what kind of item is in a weapon
-          slot, so a weapon may be shown against a shield or focus.
+        {item.unidentified && <p>Unidentified: its modifiers are not known yet.</p>}
+        {empty.length > 0 && <p>{`Nothing equipped in ${empty.join(", ")}.`}</p>}
+        {offHand && (
+          <p>{`A two-handed weapon would also replace ${itemName(offHand)} (Weapon 2), which is not counted here.`}</p>
+        )}
+        <p>
+          An estimate from the modifier lines and armour, evasion and energy shield. It does not
+          cover weapon damage, attack speed or other base stats, requirements, sockets, or what a
+          change does to your character. It cannot tell what kind of item is in a weapon slot.
         </p>
-      </section>
+      </div>
     </div>
   );
 }
