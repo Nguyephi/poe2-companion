@@ -13,5 +13,6 @@ Copy `.env.example` to `.env` and fill in values (never commit `.env`).
 ## Layout
 - `apps/web` Next.js app
 - `packages/engine` calculation engine
+- `packages/items` item-text parser (try it at `/item`)
 - `packages/data` versioned game data
 - `docs/` brief, stack, screens

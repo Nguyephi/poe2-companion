@@ -1,0 +1,28 @@
+Item Class: Daggers
+Rarity: Rare
+Carrion Stinger
+Crone Knife
+--------
+Physical Damage: 11-25 (augmented)
+Elemental Damage: 12-21 (fire), 1-3 (cold)
+Critical Hit Chance: 17.00%
+Attacks per Second: 1.80
+--------
+Requires: Level 15, 9 Dex, 8 Int
+--------
+Sockets: S 
+--------
+Item Level: 8
+--------
+Adds 7 to 11 Fire Damage (rune)
+--------
+{ Fractured Prefix Modifier "Polished" (Tier: 7) — Damage, Physical, Attack }
+Adds 7(6-9) to 16(11-16) Physical Damage
+{ Prefix Modifier "Catalysing" (Tier: 6) — Damage, Elemental, Fire, Cold, Lightning }
+29(19-35)% increased Elemental Damage with Attacks
+{ Prefix Modifier "Smouldering" (Tier: 9) — Damage, Elemental, Fire, Attack }
+Adds 5(4-6) to 10(7-10) Fire Damage
+{ Suffix Modifier "of the Mongoose" (Tier: 8) — Attribute }
++6(5-8) to Dexterity
+--------
+Fractured Item
