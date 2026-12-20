@@ -1,7 +1,7 @@
 import { parseItem, readPobBuild, type ParsedItem } from "@poe2/items";
 import { describe, expect, it } from "vitest";
 import { fixture, SAMPLE_XML } from "@/test/pob";
-import { annotateEquipped, annotateIncoming, isSameItem, slotsFor, statKey } from "./compare";
+import { annotate, isSameItem, slotsFor, statKey } from "./compare";
 
 const helmet = fixture("rare-helmet-pain-veil-ctrl-alt-c");
 const carrion = parseItem(fixture("rare-dagger-carrion-stinger-ctrl-alt-c"));
@@ -95,60 +95,70 @@ describe("items the text cannot tell apart", () => {
   });
 });
 
-describe("annotateEquipped: the equipped item, as swapping to the appraised one would change it", () => {
+describe("annotate: one item's lines against the other's, from its own side", () => {
   const ringWith = (...lines: string[]) =>
     parseItem(
       `Item Class: Rings\nRarity: Rare\nA\nIron Ring\n--------\nItem Level: 3\n--------\n${lines.join("\n")}`,
     );
-  /** The mark on the equipped line "worn", when the appraised ring has "appraised". */
-  const mark = (worn: string, appraised: string) =>
-    annotateEquipped(ringWith(worn), ringWith(appraised)).marks.get(statKey(worn));
+  /** The mark on the line "own" of a ring, read against a ring with the line "other". */
+  const mark = (own: string, other: string) =>
+    annotate(ringWith(own), ringWith(other)).marks.get(statKey(own));
 
-  it("is red with the gap when the appraised item has less, green when it has more", () => {
-    // The user's example: equipped attack speed +4, appraised +2: equipping it lowers it.
+  it("is green with the difference when this item's stat is higher, red when lower", () => {
     expect(mark("+4% increased Attack Speed", "+2% increased Attack Speed")).toEqual({
-      tone: "worse",
-      deltas: [-2],
+      tone: "better",
+      deltas: [2],
     });
-    expect(mark("+16 to Strength", "+20 to Strength")).toEqual({ tone: "better", deltas: [4] });
+    expect(mark("+16 to Strength", "+20 to Strength")).toEqual({ tone: "worse", deltas: [-4] });
   });
 
-  it("grays two different stats: chaos damage against fire damage", () => {
-    const worn = ringWith("+4% increased Attack Speed", "Adds 2 Chaos Damage");
-    const appraised = ringWith("+2% increased Attack Speed", "Adds 2 Fire Damage");
-    const { marks } = annotateEquipped(worn, appraised);
+  it("reads the same two items the opposite way from the other card", () => {
+    const a = ringWith("+4% increased Attack Speed");
+    const b = ringWith("+2% increased Attack Speed");
+    const key = statKey("+4% increased Attack Speed");
 
-    expect(marks.get(statKey("+4% increased Attack Speed"))?.tone).toBe("worse");
-    expect(marks.get(statKey("Adds 2 Chaos Damage"))).toEqual({ tone: "neutral", deltas: [] });
-    expect(annotateIncoming(worn, appraised).marks.get(statKey("Adds 2 Fire Damage"))).toEqual({
+    expect(annotate(a, b).marks.get(key)).toEqual({ tone: "better", deltas: [2] });
+    expect(annotate(b, a).marks.get(key)).toEqual({ tone: "worse", deltas: [-2] });
+  });
+
+  it("grays two different stats on both cards: chaos damage against fire damage", () => {
+    const a = ringWith("+4% increased Attack Speed", "Adds 2 Chaos Damage");
+    const b = ringWith("+2% increased Attack Speed", "Adds 2 Fire Damage");
+
+    expect(annotate(a, b).marks.get(statKey("Adds 2 Chaos Damage"))).toEqual({
       tone: "neutral",
       deltas: [],
     });
+    expect(annotate(b, a).marks.get(statKey("Adds 2 Fire Damage"))).toEqual({
+      tone: "neutral",
+      deltas: [],
+    });
+    expect(annotate(a, b).marks.has(statKey("Adds 2 Fire Damage"))).toBe(false);
   });
 
   it("gives no mark when the values are the same", () => {
     expect(mark("+16 to Strength", "+16 to Strength")).toBeUndefined();
   });
 
-  it("reads a resistance going from positive to negative as lower", () => {
+  it("reads a resistance going from negative to positive as higher", () => {
     expect(mark("+20% to Fire Resistance", "-10% to Fire Resistance")).toEqual({
-      tone: "worse",
-      deltas: [-30],
+      tone: "better",
+      deltas: [30],
     });
   });
 
   it("reverses green and red for a stat that is worse when higher", () => {
     expect(mark("20% increased Mana Cost of Skills", "10% increased Mana Cost of Skills")).toEqual({
-      tone: "better",
-      deltas: [-10],
+      tone: "worse",
+      deltas: [10],
     });
     expect(mark("5% increased Damage taken", "10% increased Damage taken")).toEqual({
-      tone: "worse",
-      deltas: [5],
+      tone: "better",
+      deltas: [-5],
     });
     expect(mark("10% reduced Mana Cost of Skills", "5% reduced Mana Cost of Skills")).toEqual({
-      tone: "worse",
-      deltas: [-5],
+      tone: "better",
+      deltas: [5],
     });
   });
 
@@ -156,42 +166,42 @@ describe("annotateEquipped: the equipped item, as swapping to the appraised one 
     expect(
       mark("Enemies have 5% increased Damage taken", "Enemies have 10% increased Damage taken")
         ?.tone,
-    ).toBe("better");
+    ).toBe("worse");
   });
 
   it("does not guess for a 'reduced' line it does not know: gray with the number", () => {
     expect(mark("10% reduced Maximum Life", "5% reduced Maximum Life")).toEqual({
       tone: "neutral",
-      deltas: [-5],
+      deltas: [5],
     });
   });
 
   it("colours a two-number line only when both numbers move the same way", () => {
     expect(mark("Adds 8 to 20 Fire Damage", "Adds 7 to 16 Fire Damage")).toEqual({
-      tone: "worse",
-      deltas: [-1, -4],
+      tone: "better",
+      deltas: [1, 4],
     });
     expect(mark("Adds 7 to 20 Fire Damage", "Adds 9 to 16 Fire Damage")).toEqual({
       tone: "neutral",
-      deltas: [2, -4],
+      deltas: [-2, 4],
     });
   });
 
   it("reads a hyphen between numbers as a range, not a minus sign", () => {
     expect(mark("Adds 1-10 Damage", "Adds 1-12 Damage")).toEqual({
-      tone: "better",
-      deltas: [0, 2],
+      tone: "worse",
+      deltas: [0, -2],
     });
   });
 
   it("is one stat when lines are worded the same: the total is read, under one key", () => {
-    const { marks } = annotateEquipped(
+    const { marks } = annotate(
       ringWith("+10 to Strength", "+10 to Strength"),
       ringWith("+15 to Strength"),
     );
 
     expect([...marks.keys()]).toEqual([statKey("+10 to Strength")]);
-    expect(marks.get(statKey("+10 to Strength"))).toEqual({ tone: "worse", deltas: [-5] });
+    expect(marks.get(statKey("+10 to Strength"))).toEqual({ tone: "better", deltas: [5] });
   });
 
   it("marks shared defences, with a thousands separator, and skips one only one item has", () => {
@@ -200,60 +210,40 @@ describe("annotateEquipped: the equipped item, as swapping to the appraised one 
       properties: [{ name: "Armour", value, augmented: false }],
     });
 
-    expect(annotateEquipped(armoured("1,204"), armoured("1,200")).marks.get("Armour")).toEqual({
-      tone: "worse",
-      deltas: [-4],
+    expect(annotate(armoured("1,204"), armoured("1,200")).marks.get("Armour")).toEqual({
+      tone: "better",
+      deltas: [4],
     });
-    expect(annotateEquipped(armoured("50"), ringWith("+1 to Strength")).marks.has("Armour")).toBe(
-      false,
-    );
+    expect(annotate(armoured("50"), ringWith("+1 to Strength")).marks.has("Armour")).toBe(false);
   });
 
-  it("marks the PoB helmet against a better copy: green defence and modifier", () => {
+  it("marks the PoB helmet against a better copy: red on it, green on the copy", () => {
     const appraised = parseItem(
       helmet
         .replace("+17(11-19) to maximum Life", "+21(11-19) to maximum Life")
         .replace("Armour: 50", "Armour: 62"),
     );
-    const { marks } = annotateEquipped(equipped("Helmet"), appraised);
+    const worn = annotate(equipped("Helmet"), appraised).marks;
+    const copy = annotate(appraised, equipped("Helmet")).marks;
 
-    expect(marks.get("Armour")).toEqual({ tone: "better", deltas: [12] });
-    expect(marks.get(statKey("+17 to maximum Life"))).toEqual({ tone: "better", deltas: [4] });
+    expect(worn.get("Armour")).toEqual({ tone: "worse", deltas: [-12] });
+    expect(worn.get(statKey("+17 to maximum Life"))).toEqual({ tone: "worse", deltas: [-4] });
+    expect(copy.get("Armour")).toEqual({ tone: "better", deltas: [12] });
+    expect(copy.get(statKey("+21 to maximum Life"))).toEqual({ tone: "better", deltas: [4] });
   });
 
   it("grays what only the worn dagger has", () => {
-    const { marks } = annotateEquipped(equipped("Weapon 2"), carrion);
+    const { marks } = annotate(equipped("Weapon 2"), carrion);
 
     expect(marks.get(statKey("+30 to Accuracy Rating"))).toEqual({ tone: "neutral", deltas: [] });
   });
 
-  it("gives no modifier marks when the appraised item is unidentified", () => {
+  it("gives no modifier marks against, or for, an unidentified item, even one with an implicit", () => {
     const hidden = parseItem(
-      "Item Class: Helmets\nRarity: Rare\nGuarded Helm\n--------\nArmour: 62\n--------\nItem Level: 22\n--------\nUnidentified",
-    );
-    const { marks } = annotateEquipped(equipped("Helmet"), hidden);
-
-    expect([...marks.keys()]).toEqual(["Armour"]);
-    expect([...annotateIncoming(equipped("Helmet"), hidden).marks.keys()]).toEqual(["Armour"]);
-  });
-});
-
-describe("annotateIncoming: the appraised item's lines, so both cards read alike", () => {
-  const ringWith = (...lines: string[]) =>
-    parseItem(
-      `Item Class: Rings\nRarity: Rare\nA\nIron Ring\n--------\nItem Level: 3\n--------\n${lines.join("\n")}`,
+      "Item Class: Helmets\nRarity: Rare\nGuarded Helm\n--------\nArmour: 62\n--------\nItem Level: 22\n--------\n{ Implicit Modifier }\n+10 to maximum Life (implicit)\n--------\nUnidentified",
     );
 
-  it("gives a shared stat the same verdict and change as on the equipped card", () => {
-    const worn = ringWith("+4% increased Attack Speed", "Adds 2 Chaos Damage");
-    const appraised = ringWith("+2% increased Attack Speed", "Adds 2 Fire Damage");
-    const { marks } = annotateIncoming(worn, appraised);
-
-    expect(marks.get(statKey("+2% increased Attack Speed"))).toEqual({
-      tone: "worse",
-      deltas: [-2],
-    });
-    expect(marks.get(statKey("Adds 2 Fire Damage"))).toEqual({ tone: "neutral", deltas: [] });
-    expect(marks.has(statKey("Adds 2 Chaos Damage"))).toBe(false);
+    expect([...annotate(equipped("Helmet"), hidden).marks.keys()]).toEqual(["Armour"]);
+    expect([...annotate(hidden, equipped("Helmet")).marks.keys()]).toEqual(["Armour"]);
   });
 });
