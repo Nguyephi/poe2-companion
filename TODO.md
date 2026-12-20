@@ -17,9 +17,9 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] `pnpm data:update <patch>` script and docs in CLAUDE.md `[feat/data-update-script]`
 
 ## M3a. Item text parser (parallel with M1)
-- [ ] Collect user item samples as fixtures in `packages/items/fixtures/` `[test/item-fixtures]`
-- [ ] Parse Ctrl+C text: class, rarity, name, base, properties, requirements, sockets, ilvl, runes, implicits, explicits, corrupted `[feat/item-parser]`
-- [ ] Parse Ctrl+Alt+C extras: prefix/suffix, tier, roll ranges `[feat/item-parser-advanced]`
+- [x] Collect user item samples as fixtures in `packages/items/fixtures/` `[test/item-fixtures]`
+- [x] Parse Ctrl+C text: class, rarity, name, base, properties, requirements, sockets, ilvl, runes, implicits, explicits, corrupted `[feat/item-parser]` (not yet verified against a real Ctrl+C sample)
+- [x] Parse Ctrl+Alt+C extras: prefix/suffix, tier, roll ranges `[feat/item-parser-advanced]`
 
 ## M3b. Desktop helper (parallel with M1)
 - [ ] Scaffold `apps/helper` (Electron + TypeScript), tray icon, settings (hotkey, game path) `[feat/helper-scaffold]`
