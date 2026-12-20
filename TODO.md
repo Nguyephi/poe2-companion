@@ -1,0 +1,62 @@
+# TODO
+
+One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. Details in `docs/roadmap.md`.
+
+## M0. Quality foundation (Phase 5)
+- [ ] ESLint + Prettier for the whole workspace, strict TS everywhere `[chore/lint-format]`
+- [ ] Vitest + React Testing Library in `apps/web`, one sample component test; `test`/`typecheck` scripts in every package `[chore/web-tests]`
+- [ ] GitHub Actions CI: install, lint, typecheck, test on push and PR `[chore/ci]`
+- [ ] Branch protection on `main` requiring CI (user does this in GitHub settings)
+- [ ] `docs/review-checklist.md` `[docs/review-checklist]`
+- [ ] Deploy scaffold to Vercel, add non-affiliation notice in the footer `[chore/deploy]`
+
+## M1. Data pipeline
+- [ ] `packages/data`: fetch GGG tree `data.json` at tag `1.0.0` and RePoE PoE2 `*.min.json`, write to `data/1.0/` with manifest (sources, sha256) `[feat/data-fetch]`
+- [ ] zod schemas for tree, mods, base_items, stat_translations, skill_gems; validation step fails on mismatch `[feat/data-validate]`
+- [ ] Typed loaders (`loadTree(patch)`, `loadMods(patch)` …) and generated types `[feat/data-loaders]`
+- [ ] `pnpm data:update <patch>` script and docs in CLAUDE.md `[feat/data-update-script]`
+
+## M3a. Item text parser (parallel with M1)
+- [ ] Collect user item samples as fixtures in `packages/items/fixtures/` `[test/item-fixtures]`
+- [ ] Parse Ctrl+C text: class, rarity, name, base, properties, requirements, sockets, ilvl, runes, implicits, explicits, corrupted `[feat/item-parser]`
+- [ ] Parse Ctrl+Alt+C extras: prefix/suffix, tier, roll ranges `[feat/item-parser-advanced]`
+
+## M2. Engine core (Opus-tier design and review)
+- [ ] Engine types and ModDB (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`, tags, conditions) `[feat/engine-moddb]`
+- [ ] Stat-text to mods parser using `stat_translations` `[feat/engine-stat-parser]`
+- [ ] PoB2 build code import (decode, read XML: tree, items, skills) `[feat/pob-import]`
+- [ ] Defence slice: life, ES, armour, evasion, resists, eHP `[feat/engine-defence]`
+- [ ] Offence slice: hit damage, crit, attack/cast speed, DPS for one skill `[feat/engine-offence]`
+- [ ] Golden tests: 3 PoB2 builds match within tolerance `[test/engine-golden]`
+
+## M3. Loot advisor
+- [ ] Equipped gear from PoB2 code or pasted items `[feat/advisor-gear-input]`
+- [ ] Compare item vs equipped slot (stat and DPS/eHP deltas) `[feat/advisor-compare]`
+- [ ] Verdict rules: equip, crafting base, sell, salvage, disenchant (rules in versioned data) `[feat/advisor-verdict]`
+- [ ] Potential estimate from open affixes and tiers `[feat/advisor-potential]`
+- [ ] poe.ninja pricing server route with caching and User-Agent `[feat/pricing-route]`
+- [ ] Loot advisor page `[feat/advisor-ui]`
+
+## M4. Tree viewer
+- [ ] Canvas renderer with pan/zoom from tree export `[feat/tree-render]`
+- [ ] Allocate/deallocate, highlight a node set, path finding to a node `[feat/tree-allocate]`
+- [ ] Live stat panel from the engine `[feat/tree-live-stats]`
+
+## M5. Build database
+- [ ] Supabase project, schema and migrations (builds, tags, ratings, user_builds, data_versions) `[feat/db-schema]`
+- [ ] Ingest script: PoB2 codes and `.build` files, re-score, tag, store `[feat/build-ingest]`
+- [ ] Scoring and ratings layer (mobbing, bossing, survivability, CC/status) `[feat/engine-ratings]`
+- [ ] Seed starter builds `[feat/build-seed]`
+
+## M6. Prompt search and editing
+- [ ] Prompt-to-tags server route (Claude API, structured output, no numbers) `[feat/prompt-tags]`
+- [ ] Search page with ranked results and ratings `[feat/build-search]`
+- [ ] Build viewer/editor with live recalculation and saved edits `[feat/build-editor]`
+
+## M7. Engine-found builds and boss ratings
+- [ ] Optimizer for node allocation per archetype `[feat/optimizer]`
+- [ ] Boss profiles from monster data, per-boss ratings `[feat/boss-ratings]`
+
+## M8. Accounts
+- [ ] Apply for GGG OAuth when registration reopens (user)
+- [ ] GGG OAuth sign-in and character import `[feat/ggg-oauth]`
