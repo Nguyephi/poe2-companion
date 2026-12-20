@@ -1,0 +1,102 @@
+# Roadmap
+
+Implementation plan for POE2 Companion. Read with `docs/brief.md` and `CLAUDE.md`. Research date: 2026-12-19 (PoE2 1.0 released 2026-12-11).
+
+## What the research changed
+
+| Finding | Effect on the plan |
+|---|---|
+| GGG is not accepting new OAuth app registrations | No "sign in and load my gear" yet. v1 gets equipped gear from pasted items or an imported PoB2 code / in-game `.build` file. GGG OAuth is a later milestone, applied for when registration reopens. |
+| GGG characters API only returns the signed-in account's own characters; ladder is top 1,000 names only | Can't pull other players' gear from GGG. |
+| poe.ninja builds/character endpoints are internal and not for third-party use | No scraping poe.ninja builds. The build DB is seeded from shared PoB2 codes and `.build` files, plus our own engine-found builds. |
+| poe.ninja economy API is public and supported (currency, runes, essences, omens, uniques) | Prices come from here, through our own server route, with a descriptive User-Agent and caching. |
+| Trade site API is undocumented for third parties | Rare items get a "search on trade" link, not an auto-price. |
+| Path of Building PoE2 is MIT licensed (Lua) | We may port its calc logic to TypeScript with the MIT notice. Do not port its LGPL `base64.lua`. |
+| GGG tree export has a `1.0.0` tag; RePoE fork covers PoE2 1.0 as JSON (MIT code, data © GGG) | The data pipeline starts from these two sources, pinned per patch. |
+| `.build` files hold passives, skills and item slots but no rare item mods | `.build` can drive the tree and skills, not full DPS. PoB2 codes carry full items. |
+
+Required everywhere: a "not affiliated with or endorsed by Grinding Gear Games" notice, attribution for GGG data, RePoE, PoB2 and Exiled Exchange 2, and a descriptive User-Agent on every outbound request.
+
+## Architecture
+
+```
+packages/data     fetch + validate + version game data per patch  ->  data/<patch>/*.json + manifest
+packages/engine   pure TS: ModDB, stat-text parser, calcs (offence, defence), scoring, ratings
+packages/items    item-text parser (Ctrl+C / Ctrl+Alt+C), PoB2 code + .build import
+apps/web          Next.js UI + server routes (pricing proxy, prompt-to-tags, DB queries)
+scripts/          offline jobs: ingest builds, re-score, optimizer (later)
+Supabase          builds, tags, ratings, user edits
+```
+
+Engine rule: same inputs, same outputs. No network, clock, randomness or AI in `packages/engine`.
+
+### Engine design
+- **Stat model:** a ModDB modelled on PoB2: every source (passive node, item mod, gem, config) becomes typed mods (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`) with tags and conditions.
+- **Stat-text parser:** turns lines like "+5 to Strength" or "12% increased Attack Speed" into mods, driven by RePoE `stat_translations`, with PoB2's `ModParser` as the reference.
+- **Calcs:** port PoB2's `CalcSetup`, `CalcPerform`, `CalcOffence`, `CalcDefence` in slices, starting with hit damage, crit, speed, life, energy shield, armour, evasion and resists.
+- **Correctness:** golden tests. Each test is a PoB2 build code plus the numbers PoB2 shows for it; our engine must match within a set tolerance.
+- **Scoring and ratings:** a separate layer on top of calcs: clear speed (area, projectile count, movement), single target (sustained DPS), survivability (eHP, mitigation, recovery), CC/status. Formulas and weights live in versioned config so ratings can be recomputed after a patch.
+
+### Data model (Supabase, draft)
+- `data_versions`: patch, source tags, sha256s, created_at.
+- `builds`: id, name, class, ascendancy, main_skill, source (`pob_code`, `build_file`, `engine`), source_ref, pob_code, passive_node_ids[], skills (json), gear_plan (json), data_version, created_at.
+- `build_tags`: build_id, tag (e.g. `bossing`, `fast`, `cold`, `minion`, `dark-elf-fantasy`).
+- `build_ratings`: build_id, data_version, category (`endgame`, `mobbing`, `bossing`, `cc`, `status`, `boss:<id>`), score, inputs (json).
+- `user_builds`: id, base_build_id, owner (nullable until accounts exist), edits (json), created_at.
+
+Ratings are tied to a `data_version`, so a patch triggers a re-score and old ratings stay comparable.
+
+## Milestones
+
+Each task in `TODO.md` is sized for one session and one PR.
+
+**M0. Quality foundation (Phase 5).** ESLint and Prettier across the workspace, Vitest in `apps/web`, `test`/`lint`/`typecheck` scripts everywhere, GitHub Actions CI, branch protection on `main`, review checklist. Deploy the scaffold to Vercel early.
+
+**M1. Data pipeline.** Fetch the GGG tree export and RePoE PoE2 JSON at pinned versions into `packages/data/data/<patch>/`, write a manifest with sha256s, validate with zod, generate TypeScript types, expose typed loaders. `pnpm data:update <patch>` re-runs it.
+
+**M2. Engine core.** ModDB, stat-text parser, modifier math, a first offence and defence slice, golden tests against PoB2 for 3 starter builds.
+
+**M3. Item parser and loot advisor.** Parse Ctrl+C and Ctrl+Alt+C text. Import equipped gear from a PoB2 code or pasted items. Compare a new item against the equipped slot with the engine. Verdict rules: equip, keep as crafting base, sell, salvage, disenchant. Potential estimate from open affixes and mod tiers. Prices from poe.ninja through a cached server route.
+
+**M4. Passive tree viewer.** Render the tree from the export (canvas, pan and zoom), allocate and deallocate nodes, highlight a node set, show live stats from the engine.
+
+**M5. Build database.** Supabase schema and migrations. Ingest PoB2 codes and `.build` files, re-score with the engine, auto-tag, store ratings. Seed with a curated starter set.
+
+**M6. Prompt search and editing.** Claude turns a prompt into tags and filters (server route, structured output, never numbers). Search the DB, show ranked results with ratings, open in the tree viewer, let the user edit nodes and gear with live recalculation, save edits.
+
+**M7. Engine-found builds and boss ratings.** Optimizer (searches node allocations for an archetype under the engine's score), boss profiles from datamined monster stats, per-boss ratings.
+
+**M8. Accounts and live character sync.** GGG OAuth when registration reopens (apply early), import characters, Supabase sessions.
+
+Later: clipboard helper for one-key item capture, Claude connector (MCP) like Savecraft.
+
+## Order and parallel work
+
+```
+M0 ──┬─> M1 ──> M2 ──┬─> M3 (advisor logic)
+     │               ├─> M4 ──> M5 ──> M6 ──> M7
+     └─> M3a (item text parser, no engine needed)
+```
+
+Safe to run in parallel (separate branches and worktrees, no shared files):
+- After M0: **M1 data pipeline** and **M3a item-text parser**.
+- After M2's types are merged: **M3 advisor**, **M4 tree viewer**, **M5 DB schema**.
+
+Not parallel: the engine core (M2). One design, reviewed on the Opus tier.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| GGG OAuth stays closed | v1 works without it (paste/import). Apply as soon as it reopens. |
+| Engine numbers drift from the game | Golden tests against PoB2; label results "estimated"; version everything by patch. |
+| RePoE format changes or lags a patch | Pin versions, validate with zod, keep PoB2 data and later our own extraction (pathofexile-dat) as fallbacks. |
+| Item text format differs from assumptions | Build the parser from real samples copied in game; keep samples as test fixtures. |
+| Proven-build supply is thin without poe.ninja | Curate shared PoB2 codes, let users submit codes, add engine-found builds. |
+| Patch day breaks everything | `pnpm data:update` plus re-score job; ratings tied to `data_version`. |
+| Licensing | MIT notices for PoB2 and Exiled Exchange 2 code; data credited to GGG; non-affiliation notice; review GGG developer terms before public launch. |
+
+## Inputs needed from the user
+- 5 to 10 real items copied in game with both Ctrl+C and Ctrl+Alt+C (a weapon, armour, jewellery, a magic and a rare, a unique), saved as text files.
+- 3 PoB2 build codes for builds you know well (golden tests and seed data).
+- Whether to apply for GGG OAuth when it reopens.
