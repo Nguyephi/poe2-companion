@@ -34,7 +34,9 @@ function setup({ focused = true, copied = ITEM as string | null, previous = "my 
     capture: createCapture(deps),
     clipboard: () => clipboard,
     setClipboard: (text: string) => (clipboard = text),
-    steps: () => deps.log.mock.calls.map(([step]) => step),
+    /** The logged steps without their timing. */
+    steps: () => deps.log.mock.calls.map(([step]) => step.replace(/^\[\+\d+ ms\] /, "")),
+    lines: () => deps.log.mock.calls.map(([step]) => step),
     advance: (ms: number) => (time += ms),
   };
 }
@@ -60,20 +62,25 @@ describe("createCapture", () => {
     await expect(t.capture()).resolves.toBe("not-focused");
 
     expect(t.deps.sendCopy).not.toHaveBeenCalled();
-    expect(t.deps.snapshot).not.toHaveBeenCalled();
+    expect(t.restore).not.toHaveBeenCalled();
     expect(t.deps.onItem).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("my notes");
   });
 
-  it("checks focus again right before the keystroke", async () => {
+  it("checks focus once, while the clipboard is being saved", async () => {
     const t = setup();
-    // Focused when the key is pressed, but the player switches away while the clipboard is saved.
-    t.deps.isGameFocused.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    let answer: ((focused: boolean) => void) | undefined;
+    t.deps.isGameFocused.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (answer = resolve)),
+    );
 
-    await expect(t.capture()).resolves.toBe("not-focused");
-
+    const capture = t.capture();
+    await vi.waitFor(() => expect(t.deps.snapshot).toHaveBeenCalled());
     expect(t.deps.sendCopy).not.toHaveBeenCalled();
-    expect(t.restore).not.toHaveBeenCalled();
-    expect(t.clipboard()).toBe("my notes");
+    answer?.(true);
+
+    await expect(capture).resolves.toBe("captured");
+    expect(t.deps.isGameFocused).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing when the clipboard cannot be saved", async () => {
@@ -146,7 +153,9 @@ describe("createCapture", () => {
       await t.capture();
     }
 
-    expect(t.steps()).toEqual(["hotkey ignored (held down, or pressed again too quickly)"]);
+    expect(t.steps()).toEqual([
+      "hotkey ignored (held down, or pressed again within 280 ms: 100 ms)",
+    ]);
   });
 
   it("does nothing when the clipboard does not change", async () => {
@@ -233,7 +242,7 @@ describe("createCapture", () => {
   it("restores a game copy that lands just after the wait ends", async () => {
     const t = setup({ copied: null });
     t.deps.log.mockImplementation((step) => {
-      if (step === "clipboard changed: no") t.setClipboard(ITEM);
+      if (step.endsWith("clipboard changed: no")) t.setClipboard(ITEM);
     });
 
     await expect(t.capture()).resolves.toBe("no-item");
@@ -289,14 +298,61 @@ describe("createCapture", () => {
     const t = setup();
 
     await t.capture(); // initial press
-    t.advance(1000); // longest Windows repeat delay
+    t.advance(250); // shortest Windows repeat delay
     await expect(t.capture()).resolves.toBe("ignored");
-    for (let i = 0; i < 30; i++) {
-      t.advance(400); // slowest Windows repeat rate
+    for (let i = 0; i < 90; i++) {
+      t.advance(33); // default Windows repeat rate, about 30 a second
       await expect(t.capture()).resolves.toBe("ignored");
     }
 
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures every deliberate press, even 300 ms apart", async () => {
+    const t = setup();
+
+    for (const gap of [0, 400, 400, 300, 300]) {
+      t.advance(gap);
+      await expect(t.capture()).resolves.toBe("captured");
+    }
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not lock the key out after a press over nothing", async () => {
+    const t = setup({ copied: null });
+    await expect(t.capture()).resolves.toBe("no-item");
+
+    t.deps.sendCopy.mockImplementation(() => t.setClipboard(ITEM));
+    t.advance(300);
+
+    await expect(t.capture()).resolves.toBe("captured");
+  });
+
+  it("logs the time since the press on each step", async () => {
+    const t = setup();
+    slowGame(t, 100);
+
+    await t.capture();
+
+    expect(t.lines()).toEqual([
+      "[+0 ms] hotkey pressed",
+      "[+0 ms] game focused: yes",
+      "[+0 ms] copy sent",
+      "[+100 ms] clipboard changed: yes",
+      "[+100 ms] sent to 1 browser tab(s)",
+    ]);
+  });
+
+  it("checks the clipboard every 5 ms at first, then every 20 ms", async () => {
+    const t = setup({ copied: null });
+
+    await t.capture();
+
+    const waits = t.deps.sleep.mock.calls.map(([ms]) => ms);
+    expect(waits[0]).toBe(5);
+    expect(waits.at(-1)).toBe(20);
+    expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(2000);
   });
 
   it("captures again after the key has been quiet", async () => {
@@ -309,7 +365,7 @@ describe("createCapture", () => {
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores a press while a capture is still running", async () => {
+  it("runs a press made during a capture as soon as that capture ends", async () => {
     const t = setup();
     let release: ((focused: boolean) => void) | undefined;
     t.deps.isGameFocused.mockImplementationOnce(
@@ -317,13 +373,70 @@ describe("createCapture", () => {
     );
 
     const first = t.capture();
-    t.advance(5000);
-    await expect(t.capture()).resolves.toBe("ignored");
+    t.advance(400);
+    await expect(t.capture()).resolves.toBe("queued");
     release?.(true);
     await first;
 
-    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(2);
   });
+
+  it("runs a press made during the wait only after the wait ends, so a slow copy is still cleaned up", async () => {
+    const t = setup();
+    const start = t.deps.now();
+    let second: Promise<unknown> | undefined;
+    let copies = 0;
+    t.deps.sendCopy.mockImplementation(() => void copies++);
+    t.deps.sleep.mockImplementation(async (ms: number) => {
+      const was = t.deps.now() - start;
+      t.advance(ms);
+      const at = t.deps.now() - start;
+      // A deliberate second press 400 ms in; the game's first copy only lands at 1200 ms.
+      if (!second && at >= 400) second = t.capture();
+      if (copies === 1 && was < 1200 && at >= 1200) t.setClipboard(ITEM);
+      // The second copy is quick.
+      if (copies === 2 && t.clipboard() === "my notes") t.setClipboard(ITEM.replace("5", "6"));
+    });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    await expect(second).resolves.toBe("queued");
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(2);
+    expect(t.deps.onItem).toHaveBeenCalledTimes(2);
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("sends one extra copy however many presses come in during a capture", async () => {
+    const t = setup();
+    let release: ((focused: boolean) => void) | undefined;
+    t.deps.isGameFocused.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (release = resolve)),
+    );
+
+    const first = t.capture();
+    t.advance(400);
+    await t.capture();
+    t.advance(400);
+    await t.capture();
+    release?.(true);
+    await first;
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends nothing when saving the clipboard fails, and can capture again", async () => {
+    const t = setup();
+    t.deps.snapshot.mockRejectedValueOnce(new Error("clipboard busy"));
+
+    await expect(t.capture()).rejects.toThrow("clipboard busy");
+    expect(t.deps.sendCopy).not.toHaveBeenCalled();
+
+    t.advance(400);
+    await expect(t.capture()).resolves.toBe("captured");
+  });
+
+  // Needs a decision: Windows' first auto-repeat (500 ms by default) looks like a deliberate press.
+  it.todo("sends one copy for a held key with the default 500 ms Windows repeat delay");
 
   it("can capture again after a failure", async () => {
     const t = setup();
