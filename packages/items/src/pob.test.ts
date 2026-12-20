@@ -72,6 +72,11 @@ describe("readPobBuild: the sample level 25 Shadow", () => {
     });
   });
 
+  it("reads the main skill from the main socket group", () => {
+    expect(build.mainSkill).toBe("Pestilent Volley");
+    expect(readPobBuild("<PathOfBuilding2/>").mainSkill).toBeNull();
+  });
+
   it("reads the allocated passive node ids of the active tree", () => {
     const listed = (/nodes="([\d,]+)"/.exec(xml)?.[1] ?? "").split(",").map(Number);
 

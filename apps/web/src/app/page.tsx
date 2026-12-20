@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MyCharacter } from "@/components/my-character";
 import { Keys } from "@/components/keys";
 import { Panel } from "@/components/panel";
 
@@ -32,6 +33,8 @@ export default function Home() {
           Set up the helper
         </Link>
       </p>
+
+      <MyCharacter />
 
       <Panel className="mt-12">
         <ul className="divide-y divide-line">

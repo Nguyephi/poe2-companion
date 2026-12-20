@@ -39,6 +39,8 @@ export interface PobBuild {
   ascendancy: string | null;
   level: number | null;
   league: string | null;
+  /** The active gem PoB shows the numbers for. */
+  mainSkill: string | null;
   passiveNodeIds: number[];
   skillGroups: PobSkillGroup[];
   equipped: PobEquippedItem[];
@@ -143,6 +145,13 @@ export function readPobBuild(xml: string): PobBuild {
     })),
   }));
 
+  // Both numbers count from 1; mainActiveSkill counts only the group's active gems.
+  const mainGroup = (number(child(root, "Build")?.attributes.mainSocketGroup) ?? 1) - 1;
+  const mainIndex =
+    (number(children(skillSet, "Skill")[mainGroup]?.attributes.mainActiveSkill) ?? 1) - 1;
+  const actives = skillGroups[mainGroup]?.gems.filter((gem) => !gem.support) ?? [];
+  const mainSkill = (actives[mainIndex] ?? actives[0])?.name || null;
+
   const items = child(root, "Items");
   const texts = new Map(children(items, "Item").map((item) => [item.attributes.id, item.text]));
   const itemSet = activeSet(items, "ItemSet", items?.attributes.activeItemSet) ?? items;
@@ -160,6 +169,7 @@ export function readPobBuild(xml: string): PobBuild {
     ascendancy: text(info.ascendClassName),
     level: number(info.level),
     league: text(child(root, "Import")?.attributes.lastLeague),
+    mainSkill,
     passiveNodeIds,
     skillGroups,
     equipped,
