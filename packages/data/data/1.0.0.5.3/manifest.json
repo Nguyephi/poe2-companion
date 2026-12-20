@@ -1,0 +1,19 @@
+{
+  "patch": "1.0.0.5.3",
+  "fetchedOn": "2026-12-20",
+  "sources": [
+    {
+      "name": "RePoE fork, PoE2 base_items",
+      "url": "https://repoe-fork.github.io/poe2/base_items.min.json",
+      "bytes": 3339202,
+      "sha256": "ce60b1216172fd108eb8ac4e975b42cd05c98d5ec47be7e79cc0da44c4a627df"
+    }
+  ],
+  "files": [
+    {
+      "path": "base-items.json",
+      "count": 1858,
+      "sha256": "c2aafec38525a37aa86084495309d88b95cda7db123e9f178afd224805c3b7b9"
+    }
+  ]
+}

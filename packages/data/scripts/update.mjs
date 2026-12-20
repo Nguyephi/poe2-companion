@@ -1,0 +1,93 @@
+/**
+ * Fetches the game data we use for one patch and writes the trimmed snapshot.
+ *   pnpm data:update 1.0.0.5.3            (refuses to replace an existing snapshot)
+ *   pnpm data:update 1.0.0.5.3 --force    (replaces it)
+ * The raw download goes to packages/data/raw/<patch>/ (git-ignored); the snapshot and its
+ * manifest go to packages/data/data/<patch>/ (committed). Needs network, and only this script does.
+ * Plain JavaScript on purpose: type-checking it needs @types/node, which is not a dependency yet.
+ * It imports a .ts file, so it needs Node 22.18 or newer (type stripping on by default).
+ */
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { trimBaseItems, validateBaseItems } from "../src/base-items.ts";
+
+const INDEX = "https://repoe-fork.github.io/poe2/";
+const SOURCE = `${INDEX}base_items.min.json`;
+const USER_AGENT =
+  "poe2-companion-data-update (https://github.com/Nguyephi/poe2-companion; fetches game data once per patch)";
+
+const patch = process.argv[2];
+const force = process.argv.includes("--force");
+if (!patch || !/^\d+(\.\d+){4}$/.test(patch)) {
+  console.error("Usage: pnpm data:update <patch> [--force], for example 1.0.0.5.3");
+  process.exit(1);
+}
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const here = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+const get = async (url) => {
+  const response = await fetch(url, {
+    headers: { "User-Agent": USER_AGENT },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+};
+
+const outDir = here(`data/${patch}`);
+if (existsSync(outDir) && !force) {
+  console.error(`data/${patch}/ already exists. Pass --force to replace it.`);
+  process.exit(1);
+}
+
+// The source only serves its latest data, so check that the patch we were given is that one.
+const indexPage = new TextDecoder().decode(await get(INDEX));
+const served = /PoE2 version ([\d.]+)/.exec(indexPage)?.[1];
+if (served !== patch) {
+  console.error(
+    `The source serves patch ${served ?? "(unknown)"}, not ${patch}. Nothing was written. ` +
+      "Pass the patch it serves, or find an archived export of the patch you want.",
+  );
+  process.exit(1);
+}
+
+const bytes = await get(SOURCE);
+const rawDir = here(`raw/${patch}`);
+await mkdir(rawDir, { recursive: true });
+await writeFile(`${rawDir}/base_items.min.json`, bytes);
+
+const raw = JSON.parse(new TextDecoder().decode(bytes));
+if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  throw new Error("The base items file is not an object");
+}
+const items = validateBaseItems(trimBaseItems(raw));
+
+// One base item per line keeps a patch's diff readable.
+const body = `[\n${items.map((item) => JSON.stringify(item)).join(",\n")}\n]\n`;
+const manifest = `${JSON.stringify(
+  {
+    patch,
+    fetchedOn: new Date().toISOString().slice(0, 10),
+    sources: [
+      {
+        name: "RePoE fork, PoE2 base_items",
+        url: SOURCE,
+        bytes: bytes.length,
+        sha256: sha256(bytes),
+      },
+    ],
+    files: [{ path: "base-items.json", count: items.length, sha256: sha256(body) }],
+  },
+  null,
+  2,
+)}\n`;
+
+// Write to temporary names, then rename, so a failure never leaves half a snapshot.
+await mkdir(outDir, { recursive: true });
+await writeFile(`${outDir}/base-items.json.tmp`, body);
+await writeFile(`${outDir}/manifest.json.tmp`, manifest);
+await rename(`${outDir}/base-items.json.tmp`, `${outDir}/base-items.json`);
+await rename(`${outDir}/manifest.json.tmp`, `${outDir}/manifest.json`);
+console.log(`${items.length} base items for ${patch} written to data/${patch}/`);

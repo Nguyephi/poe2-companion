@@ -14,7 +14,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "data:update": "pnpm --filter @poe2/data data:update"
   },
   "devDependencies": {
     "eslint": "^10.17.0",

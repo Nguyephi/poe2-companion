@@ -11,6 +11,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Deploy scaffold to Vercel, add non-affiliation notice in the footer `[chore/deploy]`
 
 ## M1. Data pipeline
+- [x] `packages/data`: base items (class, requirements, weapon damage, crit, attack time, armour) for patch 1.0.0.5.3, typed loader, `pnpm data:update <patch>` `[feat/data-base-items]`
 - [ ] `packages/data`: fetch GGG tree `data.json` at tag `1.0.0` and RePoE PoE2 `*.min.json`, write to `data/1.0/` with manifest (sources, sha256) `[feat/data-fetch]`
 - [ ] zod schemas for tree, mods, base_items, stat_translations, skill_gems; validation step fails on mismatch `[feat/data-validate]`
 - [ ] Typed loaders (`loadTree(patch)`, `loadMods(patch)` …) and generated types `[feat/data-loaders]`
