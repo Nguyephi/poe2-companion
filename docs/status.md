@@ -7,6 +7,8 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Done and merged: item parser (`packages/items`, PR #6), legal footer (PR #5).
 - Done and merged: desktop helper (PR #7).
 - Done and merged: overlay removal and a simpler `/item` (PR #8, commit `7d837a0`), tested in game on 2026-12-20. There is no overlay, one configurable hotkey (then Alt+Shift+D, now Ctrl+D by default), and `/item` auto-connects to the helper.
+- Done and merged: UI shell (PRs #13-#15): theme, header, Home, Loot appraisal at `/loot` (`/item` redirects), Desktop helper section in Settings (`/helper` redirects), "coming soon" pages, one shared helper connection, last 10 items kept for the tab, in-game look from our own CSS. The Build view/editor page is still to come.
+- Done and merged: PoB2 build code import (PR #16, `[feat/pob-import]`).
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
@@ -49,7 +51,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
 
 ## Next, in order
-1. UI shell: first pass on `feat/ui-shell` (theme, header, Home, Loot appraisal at `/loot` with `/item` redirecting, Helper, and "coming soon" pages for Builds, Passive tree and Settings). One shared helper connection in the app shell: items arrive on any page, the last 10 are kept for the tab, and the header shows the last one. The look follows the game's interface using our own CSS (item tooltip, gold frames, item slots), on `feat/poe2-look`. The Helper page is now the Desktop helper section of Settings (`/helper` redirects), on `feat/appraisal-rename-settings`. Still to come: Build view/editor. Next: `[feat/pob-import]`, then `[feat/character-home]` and `[feat/appraisal-compare]`.
+1. `[feat/character-home]`: Home imports a PoB2 code and shows the equipped gear. Then `[feat/appraisal-compare]`.
 2. PoB2 sync + Equipped Gear panel (`/character`).
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Data pipeline (M1), can run in parallel in a git worktree.
