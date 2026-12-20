@@ -13,7 +13,7 @@ afterEach(async () => {
 const start = async () => (server = await startItemServer({ port: 0, appUrl: APP }));
 
 /** Attempts a WebSocket handshake and resolves with the HTTP status. */
-function handshake(port: number, origin?: string): Promise<number> {
+function handshake(port: number, origin?: string, version = "13"): Promise<number> {
   return new Promise((resolve, reject) => {
     const req = request({
       host: "127.0.0.1",
@@ -21,7 +21,7 @@ function handshake(port: number, origin?: string): Promise<number> {
       headers: {
         Connection: "Upgrade",
         Upgrade: "websocket",
-        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Version": version,
         "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
         ...(origin === undefined ? {} : { Origin: origin }),
       },
@@ -67,6 +67,12 @@ describe("item server", () => {
     const { port } = await start();
 
     await expect(handshake(port, origin)).resolves.toBe(403);
+  });
+
+  it("rejects WebSocket versions other than 13", async () => {
+    const { port } = await start();
+
+    await expect(handshake(port, APP, "8")).resolves.toBe(403);
   });
 
   it("refuses ordinary HTTP requests", async () => {

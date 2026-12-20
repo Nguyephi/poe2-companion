@@ -1,6 +1,10 @@
 /**
  * Sends captured items to the companion app open in a normal browser. A send-only WebSocket server,
  * reachable from this computer only, that accepts only the companion app's pages.
+ *
+ * The Origin check stops other websites, since browsers always send their real Origin. It does not
+ * stop other programs on this computer, which can send any Origin; they can read captured item text
+ * and nothing else.
  */
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -54,6 +58,7 @@ export function startItemServer({
     if (
       !isAllowedOrigin(request.headers.origin, appUrl) ||
       request.headers.upgrade?.toLowerCase() !== "websocket" ||
+      request.headers["sec-websocket-version"] !== "13" ||
       !key ||
       clients.size >= MAX_CLIENTS
     ) {
@@ -80,6 +85,9 @@ export function startItemServer({
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, HOST, () => {
+      server.off("error", reject);
+      // Without a listener, a later server error would crash the helper.
+      server.on("error", (error) => console.error("Item server error:", error));
       const address = server.address() as AddressInfo;
       resolve({
         port: address.port,

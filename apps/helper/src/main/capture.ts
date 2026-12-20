@@ -7,8 +7,8 @@ import { parseItem, type ParsedItem } from "@poe2/items";
 export interface CaptureDeps {
   isGameFocused(): Promise<boolean>;
   readText(): Promise<string>;
-  /** Saves the clipboard and returns a function that puts it back. */
-  snapshot(): Promise<() => Promise<void>>;
+  /** Saves the clipboard and returns a function that puts it back, or null if it cannot be saved. */
+  snapshot(): Promise<(() => Promise<void>) | null>;
   /** Sends a single Ctrl+Alt+C. */
   sendCopy(): void;
   sleep(ms: number): Promise<void>;
@@ -16,7 +16,13 @@ export interface CaptureDeps {
   onItem(text: string, item: ParsedItem): void;
 }
 
-export type CaptureResult = "captured" | "no-item" | "not-focused" | "ignored";
+export type CaptureResult =
+  | "captured"
+  | "no-item"
+  | "not-focused"
+  | "ignored"
+  /** The clipboard holds something that could not be saved, so nothing was sent. */
+  | "clipboard-unsafe";
 
 /**
  * A held hotkey auto-repeats: Windows waits up to 1 s, then repeats at least every 400 ms.
@@ -33,24 +39,37 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
   async function run(): Promise<CaptureResult> {
     if (!(await deps.isGameFocused())) return "not-focused";
 
-    const before = await deps.readText();
     const restore = await deps.snapshot();
-    deps.sendCopy();
+    if (!restore) return "clipboard-unsafe";
+    const before = await deps.readText();
+    // Saving the clipboard takes a moment, and the player may have switched windows meanwhile.
+    if (!(await deps.isGameFocused())) return "not-focused";
 
-    const deadline = deps.now() + COPY_TIMEOUT_MS;
-    let text = await deps.readText();
-    while ((text === before || text === "") && deps.now() < deadline) {
-      await deps.sleep(POLL_MS);
-      text = await deps.readText();
+    let copied: string | null = null;
+    try {
+      deps.sendCopy();
+
+      const deadline = deps.now() + COPY_TIMEOUT_MS;
+      let text = await deps.readText();
+      while ((text === before || text === "") && deps.now() < deadline) {
+        await deps.sleep(POLL_MS);
+        text = await deps.readText();
+      }
+      // Nothing was copied, so the clipboard is left alone.
+      if (text === before || text === "") return "no-item";
+      copied = text;
+
+      const item = parseItem(text);
+      if (!item.itemClass) return "no-item";
+      deps.onItem(text, item);
+      return "captured";
+    } finally {
+      // Put the user's clipboard back, even after an error, but only over what the game copied:
+      // if the user copied something else in the meantime, that stays.
+      const current = await deps.readText();
+      const changed = current !== before && current !== "";
+      if (changed && (copied === null || current === copied)) await restore();
     }
-    // Nothing was copied, so the clipboard is left alone.
-    if (text === before || text === "") return "no-item";
-
-    await restore();
-    const item = parseItem(text);
-    if (!item.itemClass) return "no-item";
-    deps.onItem(text, item);
-    return "captured";
   }
 
   return async () => {

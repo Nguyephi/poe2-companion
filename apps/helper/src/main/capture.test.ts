@@ -13,7 +13,7 @@ function setup({ focused = true, copied = ITEM as string | null, previous = "my 
   const deps = {
     isGameFocused: vi.fn(async () => focused),
     readText: vi.fn(async () => clipboard),
-    snapshot: vi.fn(async () => restore),
+    snapshot: vi.fn(async (): Promise<typeof restore | null> => restore),
     sendCopy: vi.fn(() => {
       if (copied !== null) clipboard = copied;
     }),
@@ -29,6 +29,7 @@ function setup({ focused = true, copied = ITEM as string | null, previous = "my 
     restore,
     capture: createCapture(deps),
     clipboard: () => clipboard,
+    setClipboard: (text: string) => (clipboard = text),
     advance: (ms: number) => (time += ms),
   };
 }
@@ -56,6 +57,51 @@ describe("createCapture", () => {
     expect(t.deps.sendCopy).not.toHaveBeenCalled();
     expect(t.deps.snapshot).not.toHaveBeenCalled();
     expect(t.deps.onItem).not.toHaveBeenCalled();
+  });
+
+  it("checks focus again right before the keystroke", async () => {
+    const t = setup();
+    // Focused when the key is pressed, but the player switches away while the clipboard is saved.
+    t.deps.isGameFocused.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    await expect(t.capture()).resolves.toBe("not-focused");
+
+    expect(t.deps.sendCopy).not.toHaveBeenCalled();
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("sends nothing when the clipboard cannot be saved", async () => {
+    const t = setup();
+    t.deps.snapshot.mockResolvedValueOnce(null);
+
+    await expect(t.capture()).resolves.toBe("clipboard-unsafe");
+
+    expect(t.deps.sendCopy).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("restores the clipboard when reading it fails after the copy", async () => {
+    const t = setup();
+    t.deps.sendCopy.mockImplementationOnce(() => {
+      t.setClipboard(ITEM);
+      t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
+    });
+
+    await expect(t.capture()).rejects.toThrow("clipboard busy");
+
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("does not overwrite something the user copied during the capture", async () => {
+    const t = setup();
+    t.deps.onItem.mockImplementationOnce(() => t.setClipboard("copied by the user"));
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("copied by the user");
   });
 
   it("does nothing when the clipboard does not change", async () => {

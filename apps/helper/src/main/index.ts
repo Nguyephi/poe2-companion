@@ -180,7 +180,16 @@ async function start() {
     },
   });
   const onHotkey = () => {
-    capture().catch((error: unknown) => console.error("Capture failed:", error));
+    capture()
+      .then((result) => {
+        if (result !== "clipboard-unsafe") return;
+        tray.displayBalloon({
+          title: "Item not captured",
+          content:
+            "Your clipboard holds something the helper cannot put back, such as copied files. Copy some text, then try again.",
+        });
+      })
+      .catch((error: unknown) => console.error("Capture failed:", error));
   };
 
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, allow) =>
@@ -214,8 +223,10 @@ async function start() {
       if (failed) {
         settings = previous;
         registerHotkeys(onHotkey);
-        await restartServer();
-        return failed;
+        const rollback = await restartServer();
+        return rollback
+          ? `${failed} The previous port ${previous.port} is unavailable too.`
+          : failed;
       }
     }
     writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
