@@ -8,6 +8,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 ## Stack
 - pnpm workspaces monorepo, Node >= 22
 - `apps/web`: Next.js 16, React 19, TypeScript, Tailwind 4
+- `apps/helper`: Windows desktop helper (Electron, TypeScript, electron-vite, uiohook-napi)
 - `packages/engine` (`@poe2/engine`): pure TypeScript calculation functions, tested with Vitest
 - `packages/items` (`@poe2/items`): pure TypeScript parser for copied item text
 - `packages/data` (`@poe2/data`): versioned game-data snapshot per patch (generated; raw dumps are git-ignored)
@@ -16,6 +17,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 ## Commands (run from the repo root)
 - Install: `pnpm install`
 - Dev server: `pnpm dev` (http://localhost:3000)
+- Desktop helper: `pnpm helper:dev` (needs the web app running)
 - Test: `pnpm test`
 - Lint: `pnpm lint`
 - Typecheck: `pnpm typecheck`
@@ -24,6 +26,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 
 ## Folder structure
 - `apps/web/src/app`: Next.js app router pages and API routes
+- `apps/helper/src`: `main/` (hotkeys, capture, windows), `preload/`, `renderer/` (settings window)
 - `packages/engine/src`: engine code; tests sit next to code as `*.test.ts`
 - `packages/items`: parser in `src/`, real item copies for tests in `fixtures/`
 - `packages/data/src`: data package entry point and generated JSON
@@ -66,7 +69,7 @@ How to merge: `gh pr merge <number> --squash --delete-branch`, then `git switch 
 - The only official data export is the passive and atlas trees. Stats, mods, gems, and monsters come from datamined exports.
 - Proven builds are seeded from shared PoB2 codes and in-game `.build` files, plus engine-found builds. Do not use poe.ninja's builds/character endpoints (internal, not for third-party use); its economy API is fine. Do not copy third-party guide content. Every build is re-scored by our own engine.
 - Plan and task list: `docs/roadmap.md` and `TODO.md`.
-- Desktop helper (`apps/helper`) rule: one game action per keypress, clipboard and `Client.txt` only, plus writing `.build` and `.filter` files the game is designed to read. Never read game memory, inject, automate play, or modify game files.
+- Desktop helper (`apps/helper`) rule: one game action per keypress, clipboard and `Client.txt` only, plus writing `.build` and `.filter` files the game is designed to read. Never read game memory, inject, automate play, or modify game files. Captured items reach the browser through a WebSocket bound to 127.0.0.1 that accepts only the companion app's Origin.
 - GGG OAuth registration is currently closed; do not build features that depend on it yet.
 - Respect GGG's API policies and rate limits. Identify the app with a proper User-Agent.
 - Next.js 16 has breaking changes from older versions. Check `node_modules/next/dist/docs/` before writing Next.js code (see `apps/web/AGENTS.md`).

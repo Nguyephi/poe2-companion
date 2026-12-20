@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>POE2 Companion settings</title>
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        margin: 20px;
+      }
+      label {
+        display: block;
+        margin-bottom: 12px;
+      }
+      input {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px;
+      }
+      .check input {
+        display: inline;
+        width: auto;
+      }
+      small {
+        color: #555;
+      }
+    </style>
+  </head>
+  <body>
+    <form>
+      <label>Capture hotkey <input name="hotkey" required /></label>
+      <label>Companion app URL <input name="appUrl" type="url" required /></label>
+      <label>Local port <input name="port" type="number" min="1024" max="65535" required /></label>
+      <label class="check"><input name="showOverlay" type="checkbox" /> Show overlay</label>
+      <button>Save</button>
+      <p role="status"></p>
+      <small>When the overlay is on, Alt+Shift+D shows and hides it.</small>
+    </form>
+    <script type="module" src="./settings.ts"></script>
+  </body>
+</html>
