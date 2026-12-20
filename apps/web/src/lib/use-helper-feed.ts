@@ -22,21 +22,14 @@ function itemText(data: unknown): string | null {
 
 /**
  * Calls `onItem` for each item the desktop helper captures, and reports whether it is reachable.
- * In the helper's overlay the items come through its preload script. In a browser they come over a
- * WebSocket to this computer, opened only while `enabled` and retried with growing gaps until the
- * helper answers.
+ * The items come over a WebSocket to this computer, opened only while `enabled` and retried with
+ * growing gaps until the helper answers.
  */
 export function useHelperFeed(enabled: boolean, onItem: (text: string) => void): boolean {
   const [connected, setConnected] = useState(false);
   const receive = useEffectEvent(onItem);
 
   useEffect(() => {
-    if (window.poe2Helper) {
-      const stop = window.poe2Helper.onItem((text) => receive(text));
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reports the external helper
-      setConnected(true);
-      return stop;
-    }
     if (!enabled) return;
 
     let socket: WebSocket;

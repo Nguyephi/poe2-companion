@@ -5,7 +5,7 @@
   "description": "POE2 Companion desktop helper",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev --watch",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",

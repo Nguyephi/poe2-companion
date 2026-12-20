@@ -24,7 +24,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 ## M3b. Desktop helper (parallel with M1)
 - [x] Scaffold `apps/helper` (Electron + TypeScript), tray icon, settings (hotkey; game path comes with `Client.txt`) `[feat/helper-scaffold]`
 - [x] Global hotkey: one Ctrl+Alt+C to the game window, read clipboard, restore it, emit item `[feat/helper-capture]`
-- [x] Overlay window that loads the web app; preload API passes captured items (optional; the browser gets items over a local WebSocket) `[feat/helper-overlay]`
+- [x] Browser gets captured items over a local WebSocket (the overlay window was built, then removed) `[feat/helper-overlay]`
 - [ ] Gear capture mode: file hovered equipped items by slot `[feat/helper-gear-capture]`
 - [ ] Tail `Client.txt` for zone, level and death events `[feat/helper-client-log]`
 - [ ] Windows installer build `[chore/helper-installer]`

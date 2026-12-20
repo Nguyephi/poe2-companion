@@ -24,7 +24,7 @@ packages/data     fetch + validate + version game data per patch  ->  data/<patc
 packages/engine   pure TS: ModDB, stat-text parser, calcs (offence, defence), scoring, ratings
 packages/items    item-text parser (Ctrl+C / Ctrl+Alt+C), PoB2 code + .build import
 apps/web          Next.js UI + server routes (pricing proxy, prompt-to-tags, DB queries)
-apps/helper       Electron desktop helper: hotkey item capture, Client.txt reader, overlay window, writes .build and .filter files
+apps/helper       Electron desktop helper: hotkey item capture, Client.txt reader, writes .build and .filter files
 scripts/          offline jobs: ingest builds, re-score, optimizer (later)
 Supabase          builds, tags, ratings, user edits
 ```
@@ -43,7 +43,7 @@ App to game:
 - **`.build` export:** the app writes a build planner file to `Documents\My Games\Path of Exile 2\BuildPlanner`, so the game's own build planner shows the suggested passive nodes and skills in-game.
 - **Loot filter export:** the app writes a `.filter` file tuned to the current build to `Documents\My Games\Path of Exile 2`, so useful drops stand out on the ground.
 
-Helper to web app: the helper's overlay window loads the web app and passes items through a small preload API. The web app also works in a normal browser without the helper (paste fallback).
+Helper to web app: captured items go over a local WebSocket to the page open in the browser (no overlay). The web app also works in a normal browser without the helper (paste fallback).
 
 ### Engine design
 - **Stat model:** a ModDB modelled on PoB2: every source (passive node, item mod, gem, config) becomes typed mods (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`) with tags and conditions.
@@ -73,7 +73,7 @@ Each task in `TODO.md` is sized for one session and one PR.
 
 **M3. Item parser and loot advisor.** Parse Ctrl+C and Ctrl+Alt+C text. Import equipped gear from a PoB2 code or pasted items. Compare a new item against the equipped slot with the engine. Verdict rules: equip, keep as crafting base, sell, salvage, disenchant. Potential estimate from open affixes and mod tiers. Prices from poe.ninja through a cached server route.
 
-**M3b. Desktop helper.** Electron tray app for Windows: global hotkey capture (inventory and ground items), gear capture mode, `Client.txt` reader, overlay window that loads the web app, settings for hotkey and game path. Packaged installer.
+**M3b. Desktop helper.** Electron tray app for Windows: global hotkey capture (inventory and ground items), gear capture mode, `Client.txt` reader, captured items sent to the open browser tab, settings for hotkey and game path. Packaged installer.
 
 **M3c. Loot filter generator.** Generate a `.filter` from the current build (bases, item classes, minimum tiers worth checking) and write it through the helper or offer it as a download.
 

@@ -8,7 +8,6 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          overlay: resolve(__dirname, "src/preload/overlay.ts"),
           settings: resolve(__dirname, "src/preload/settings.ts"),
         },
       },

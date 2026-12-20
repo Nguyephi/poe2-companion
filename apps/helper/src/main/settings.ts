@@ -5,17 +5,21 @@ export interface Settings {
   appUrl: string;
   /** Local port the web app connects to for captured items. */
   port: number;
-  /** Also show items in an always-on-top window. */
-  showOverlay: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  hotkey: "Alt+D",
+  hotkey: "Alt+Shift+D",
   appUrl: "http://localhost:3000",
   port: 47321,
-  showOverlay: false,
 };
-export const OVERLAY_HOTKEY = "Alt+Shift+D";
+
+/** Saved with the settings, so that files from before it can be told apart and migrated. */
+const VERSION = 2;
+/** The default hotkey in files without a version. */
+const OLD_DEFAULT_HOTKEY = "Alt+D";
+
+export const serializeSettings = (settings: Settings) =>
+  JSON.stringify({ version: VERSION, ...settings }, null, 2);
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MODIFIERS: Record<string, string> = {
@@ -54,11 +58,12 @@ function appOrigin(appUrl: string): string | null {
 /** Returns a message for the user, or null if the settings are fine. */
 export function validateSettings({ hotkey, appUrl, port }: Settings): string | null {
   const normalised = normaliseHotkey(hotkey);
-  if (!normalised) return "Use a modifier plus a letter or number (such as Alt+D), or an F key.";
-  // Ctrl+Alt+C is what the helper sends to the game, so it would trigger itself.
-  if (normalised === "alt+ctrl+c") return "Ctrl+Alt+C is reserved for copying the item.";
-  if (normalised === normaliseHotkey(OVERLAY_HOTKEY)) {
-    return `${OVERLAY_HOTKEY} already shows and hides the overlay.`;
+  if (!normalised)
+    return "Use a modifier plus a letter or number (such as Alt+Shift+D), or an F key.";
+  // Ctrl+Alt+C is what the helper sends to the game, so it would trigger itself. Shift is released
+  // before sending, so Ctrl+Alt+Shift+C would too.
+  if (normalised === "alt+ctrl+c" || normalised === "alt+ctrl+shift+c") {
+    return "Ctrl+Alt+C is reserved for copying the item.";
   }
   if (!appOrigin(appUrl)) return "Use an https address, or http on localhost.";
   if (!Number.isInteger(port) || port < 1024 || port > 65535) {
@@ -69,7 +74,7 @@ export function validateSettings({ hotkey, appUrl, port }: Settings): string | n
 
 /** Reads a saved settings file, keeping each value only if it is valid. */
 export function readSettings(json: string | null): Settings {
-  let saved: Partial<Record<keyof Settings, unknown>> = {};
+  let saved: Partial<Record<keyof Settings | "version", unknown>> = {};
   try {
     saved = (JSON.parse(json ?? "{}") as typeof saved | null) ?? {};
   } catch {
@@ -85,18 +90,12 @@ export function readSettings(json: string | null): Settings {
   keep("hotkey");
   keep("appUrl");
   keep("port");
-  keep("showOverlay");
+  if (saved.version !== VERSION && saved.hotkey === OLD_DEFAULT_HOTKEY) {
+    result.hotkey = DEFAULT_SETTINGS.hotkey;
+  }
   return result;
 }
 
 /** For an Origin header: it must be exactly the companion app's origin. */
 export const isAllowedOrigin = (origin: string | undefined, appUrl: string) =>
   origin !== undefined && origin === appOrigin(appUrl);
-
-export function isAllowedUrl(url: string, appUrl: string): boolean {
-  try {
-    return new URL(url).origin === appOrigin(appUrl);
-  } catch {
-    return false;
-  }
-}
