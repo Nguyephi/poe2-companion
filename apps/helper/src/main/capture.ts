@@ -82,20 +82,28 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
       log("clipboard cannot be saved, so nothing was sent");
       return "clipboard-unsafe";
     }
+    const before = await deps.readText();
     /**
-     * Put on the clipboard before the copy, so any change shows even when the game copies the very
-     * text that was there already. Readable, in case it is ever seen.
+     * When the clipboard already holds item text, the game's copy could be that very text and look
+     * like no change. Only then is this marker put on the clipboard before the copy, and any text
+     * other than the marker is the change. Otherwise the clipboard is left untouched until something
+     * new arrives, since restoring a saved clipboard can lose formats it could not read.
+     * Readable, in case it is ever seen.
      */
-    const marker = `POE2 Companion is copying an item (${++captures}-${Math.round(pressedAt)})`;
+    const marker = looksLikeGameCopy(before)
+      ? `POE2 Companion is copying an item (${++captures}-${Math.round(pressedAt)})`
+      : null;
+    /** What the clipboard holds just before the copy. */
+    const baseline = marker ?? before;
 
     /** The item text the game copied. */
     let copied: string | null = null;
     /** Something else that reached the clipboard during the wait: the user's own copy. */
     let userCopy: string | null = null;
     /** New text with the shape of an item copy is the game's; anything else is the user's. */
-    const isNew = (text: string) => text !== marker && text !== userCopy && text !== "";
+    const isNew = (text: string) => text !== baseline && text !== userCopy && text !== "";
     try {
-      await deps.writeText(marker);
+      if (marker !== null) await deps.writeText(marker);
       deps.sendCopy();
       log("copy sent");
 
@@ -146,12 +154,21 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
       }
       const ours =
         current === null ||
-        current === marker ||
+        (marker !== null && current === marker) ||
         current === copied ||
         (copied === null && isNew(current) && looksLikeGameCopy(current));
       if (ours) {
-        if (userCopy === null) await restore();
-        else await deps.writeText(userCopy);
+        if (userCopy !== null) await deps.writeText(userCopy);
+        else {
+          try {
+            await restore();
+          } catch (error) {
+            // At least the text goes back, so neither the marker nor the item stays.
+            log("clipboard could not be restored in full, so only its text was put back");
+            await deps.writeText(before);
+            throw error;
+          }
+        }
       }
     }
   }

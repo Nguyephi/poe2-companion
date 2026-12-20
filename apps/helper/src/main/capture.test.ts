@@ -169,19 +169,20 @@ describe("createCapture", () => {
     ]);
   });
 
-  it("puts the clipboard back when the game copies nothing", async () => {
+  it("never touches a clipboard without item text when the game copies nothing", async () => {
     const t = setup({ copied: null });
 
     await expect(t.capture()).resolves.toBe("no-item");
 
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
-    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.deps.writeText).not.toHaveBeenCalled();
+    expect(t.restore).not.toHaveBeenCalled();
     expect(t.clipboard()).toBe("my notes");
     expect(t.deps.onItem).not.toHaveBeenCalled();
   });
 
-  it("marks the clipboard after saving it and before the copy, and never leaves the mark", async () => {
-    const t = setup();
+  it("marks a clipboard holding item text after saving it and before the copy, and never leaves the mark", async () => {
+    const t = setup({ previous: ITEM });
     let atCopy = "";
     t.deps.sendCopy.mockImplementationOnce(() => {
       atCopy = t.clipboard();
@@ -194,17 +195,37 @@ describe("createCapture", () => {
     const [saved] = t.deps.snapshot.mock.invocationCallOrder;
     const [marked] = t.deps.writeText.mock.invocationCallOrder;
     expect(saved).toBeLessThan(marked ?? 0);
-    expect(t.clipboard()).toBe("my notes");
+    expect(t.clipboard()).toBe(ITEM);
   });
 
-  it("does not send the copy when the mark cannot be written, and restores", async () => {
-    const t = setup();
+  it("does not send the copy when the mark cannot be written", async () => {
+    const t = setup({ previous: ITEM });
     t.deps.writeText.mockRejectedValueOnce(new Error("clipboard busy"));
 
     await expect(t.capture()).rejects.toThrow("clipboard busy");
 
     expect(t.deps.sendCopy).not.toHaveBeenCalled();
-    expect(t.clipboard()).toBe("my notes");
+    expect(t.clipboard()).toBe(ITEM);
+  });
+
+  it("puts the old text back if restoring fails, so the mark never stays", async () => {
+    const t = setup({ previous: ITEM, copied: null });
+    t.restore.mockRejectedValueOnce(new Error("cannot write formats"));
+
+    await expect(t.capture()).rejects.toThrow("cannot write formats");
+
+    expect(t.clipboard()).toBe(ITEM);
+  });
+
+  it("keeps a user copy made during the wait when item text was already on the clipboard", async () => {
+    const t = setup({ previous: ITEM });
+    slowGame(t, 300, (waited) => {
+      if (waited === 100) t.setClipboard("copied by the user");
+    });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.clipboard()).toBe("copied by the user");
   });
 
   it("leaves text that is not an item alone, since it may be the user's own copy", async () => {
@@ -291,7 +312,7 @@ describe("createCapture", () => {
   });
 
   it("takes the mark off when a read fails during the wait", async () => {
-    const t = setup({ copied: null });
+    const t = setup({ previous: ITEM, copied: null });
     t.deps.sendCopy.mockImplementationOnce(() => {
       t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
     });
@@ -299,7 +320,19 @@ describe("createCapture", () => {
     await expect(t.capture()).rejects.toThrow("clipboard busy");
 
     expect(t.restore).toHaveBeenCalledTimes(1);
-    expect(t.clipboard()).toBe("my notes");
+    expect(t.clipboard()).toBe(ITEM);
+  });
+
+  it("leaves an unchanged clipboard without item text alone when a read fails during the wait", async () => {
+    const t = setup({ copied: null });
+    t.deps.sendCopy.mockImplementationOnce(() => {
+      t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
+    });
+
+    await expect(t.capture()).rejects.toThrow("clipboard busy");
+
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.deps.writeText).not.toHaveBeenCalled();
   });
 
   it("puts the user's copy back when the final read fails after they copied during the wait", async () => {
@@ -433,7 +466,7 @@ describe("createCapture", () => {
       if (!second && at >= 400) second = t.capture();
       if (copies === 1 && was < 1200 && at >= 1200) t.setClipboard(ITEM);
       // The second copy is quick.
-      if (copies === 2 && t.clipboard().startsWith("POE2 Companion")) {
+      if (copies === 2 && t.clipboard() === "my notes") {
         t.setClipboard(ITEM.replace("5", "6"));
       }
     });
