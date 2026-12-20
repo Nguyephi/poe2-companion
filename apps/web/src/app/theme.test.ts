@@ -28,6 +28,8 @@ const TEXT = [
   "muted",
   "gold",
   "danger",
+  "better",
+  "worse",
   "rarity-normal",
   "rarity-magic",
   "rarity-rare",
