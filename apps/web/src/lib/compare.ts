@@ -72,21 +72,6 @@ export function isSameItem(a: ParsedItem, b: ParsedItem): boolean {
   return lines.length > 0 || (a.quality === b.quality && a.itemLevel === b.itemLevel);
 }
 
-export interface Change {
-  /** The line as it reads on the new item. */
-  text: string;
-  /** The equipped line, given when there are several numbers, to show which one moved. */
-  was?: string;
-  /** New minus equipped, for each number in the line. */
-  deltas: number[];
-}
-
-export interface Difference {
-  gained: string[];
-  lost: string[];
-  changed: Change[];
-}
-
 // A sign straight after a digit is a hyphen, as in "1-10".
 const NUMBER = /((?:(?<!\d)[+-])?\d+(?:\.\d+)?)/;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -98,14 +83,18 @@ interface Stat {
   values: number[];
 }
 
+function split(line: string) {
+  const pieces = line.split(new RegExp(NUMBER, "g"));
+  const parts = pieces.filter((_, index) => index % 2 === 0);
+  const numbers = pieces.filter((_, index) => index % 2 === 1);
+  return { key: parts.join("#"), parts, numbers };
+}
+
 /** Lines that differ only in their numbers are one stat, and their numbers add up. */
 function stats(item: ParsedItem): Map<string, Stat> {
   const found = new Map<string, Stat>();
   for (const line of modLines(item)) {
-    const pieces = line.split(new RegExp(NUMBER, "g"));
-    const parts = pieces.filter((_, index) => index % 2 === 0);
-    const numbers = pieces.filter((_, index) => index % 2 === 1);
-    const key = parts.join("#");
+    const { key, parts, numbers } = split(line);
     const known = found.get(key);
     if (known) {
       known.values = known.values.map((value, i) => round(value + Number(numbers[i])));
@@ -125,34 +114,95 @@ const write = ({ parts, plus, values }: Stat) =>
 
 const DEFENCES = ["Armour", "Evasion Rating", "Energy Shield"];
 
-export function statDifference(incoming: ParsedItem, equipped: ParsedItem): Difference {
-  const difference: Difference = { gained: [], lost: [], changed: [] };
+export type Tone = "better" | "worse" | "neutral";
+
+export interface Mark {
+  tone: Tone;
+  /** Appraised minus equipped, for each number: what swapping to the appraised item changes. Empty for a stat only the equipped item has. */
+  deltas: number[];
+}
+
+export interface Annotation {
+  /** By stat (see `statKey`), or by defence name (Armour, ...). */
+  marks: Map<string, Mark>;
+}
+
+/** A modifier line with its numbers taken out: lines with the same key are one stat. */
+export const statKey = (line: string): string => split(line).key;
+
+// Which way is better is a small hand-written table until the engine knows. +1: higher is better,
+// -1: lower is better, 0: not known, so the number is shown without a verdict. Anchored to the
+// start of the line, so a line about enemies is not read as being about you.
+const WORSE_WHEN_HIGHER = /^[+-]?#%? increased (mana cost|damage taken|attribute requirements)\b/i;
+const BETTER_WHEN_HIGHER = /^[+-]?#%? reduced (mana cost|damage taken|attribute requirements)\b/i;
+
+function direction(key: string): 1 | -1 | 0 {
+  if (WORSE_WHEN_HIGHER.test(key)) return -1;
+  if (BETTER_WHEN_HIGHER.test(key)) return 1;
+  return /\breduced\b/i.test(key) ? 0 : 1;
+}
+
+function mark(deltas: number[], way: 1 | -1 | 0): Mark | undefined {
+  const moved = deltas.filter(Boolean);
+  if (moved.length === 0) return undefined;
+  const sign = moved.every((d) => d > 0) ? 1 : moved.every((d) => d < 0) ? -1 : 0;
+  const tone = way === 0 || sign === 0 ? "neutral" : sign * way > 0 ? "better" : "worse";
+  return { tone, deltas };
+}
+
+/**
+ * The equipped item read against the appraised one, as swapping to the appraised item would change
+ * it: better or worse for a stat both have, neutral for a stat only one has.
+ */
+export function annotateEquipped(equipped: ParsedItem, incoming: ParsedItem): Annotation {
+  const marks = new Map<string, Mark>();
 
   for (const name of DEFENCES) {
-    const [now, before] = [incoming, equipped].map((item) =>
+    const [worn, now] = [equipped, incoming].map((item) =>
       item.properties.find((property) => property.name === name)?.value.replace(/,/g, ""),
     );
-    if (now === undefined || before === undefined) continue;
-    const delta = round(Number(now) - Number(before));
-    const shown = incoming.properties.find((property) => property.name === name)?.value;
-    if (delta) difference.changed.push({ text: `${name}: ${shown}`, deltas: [delta] });
+    if (worn === undefined || now === undefined) continue;
+    const found = mark([round(Number(now) - Number(worn))], 1);
+    if (found) marks.set(name, found);
   }
-  // Its modifiers are hidden, not absent, so none is gained or lost.
-  if (incoming.unidentified) return difference;
+  // Its modifiers are hidden, not absent, so there is nothing to read against.
+  if (incoming.unidentified) return { marks };
 
-  const before = stats(equipped);
-  const after = stats(incoming);
-  for (const [key, stat] of after) {
-    const old = before.get(key);
-    if (!old) difference.gained.push(write(stat));
-    else {
-      const deltas = stat.values.map((value, i) => round(value - (old.values[i] ?? 0)));
-      if (!deltas.some(Boolean)) continue;
-      const was = deltas.length > 1 ? { was: write(old) } : {};
-      difference.changed.push({ text: write(stat), ...was, deltas });
+  const worn = stats(equipped);
+  const appraised = stats(incoming);
+  for (const [key, stat] of worn) {
+    const other = appraised.get(key);
+    if (!other) {
+      marks.set(key, { tone: "neutral", deltas: [] });
+      continue;
     }
+    const found = mark(
+      stat.values.map((value, i) => round((other.values[i] ?? 0) - value)),
+      direction(key),
+    );
+    if (found) marks.set(key, found);
   }
-  for (const [key, stat] of before) if (!after.has(key)) difference.lost.push(write(stat));
 
-  return difference;
+  return { marks };
+}
+
+/**
+ * The same facts seen from the appraised item's lines, so both cards read alike: the verdict and
+ * change of a shared stat are the same on both, a stat only one item has is neutral on its card.
+ */
+export function annotateIncoming(equipped: ParsedItem, incoming: ParsedItem): Annotation {
+  const { marks: onEquipped } = annotateEquipped(equipped, incoming);
+  const marks = new Map<string, Mark>();
+  for (const name of DEFENCES) {
+    const found = onEquipped.get(name);
+    if (found) marks.set(name, found);
+  }
+  if (incoming.unidentified) return { marks };
+
+  const worn = stats(equipped);
+  for (const key of stats(incoming).keys()) {
+    const found = worn.has(key) ? onEquipped.get(key) : { tone: "neutral" as const, deltas: [] };
+    if (found) marks.set(key, found);
+  }
+  return { marks };
 }

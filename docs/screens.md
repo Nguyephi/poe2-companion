@@ -1,7 +1,7 @@
 # Screens
 
 - **Home:** how to check an item and shortcuts. A My character card imports a PoB2 code and shows class, main skill and equipped gear laid out like the game's equipment screen, with item tooltips (signing in to GGG waits for GGG OAuth).
-- **Loot appraisal** (`/loot`; `/item` redirects there): captured item (from the helper hotkey), shown as a tooltip. Items arrive on any page; the header shows the last one. With an imported character, the equipped item in the same slot shows beside it with an estimate of the stat differences. Planned: engine-backed verdicts (equip, keep as base, sell, salvage).
+- **Loot appraisal** (`/loot`; `/item` redirects there): captured item (from the helper hotkey), shown as a tooltip. Items arrive on any page; the header shows the last one. With an imported character, a Compare button shows the equipped item in the same slot beside it, with shared stats coloured green (the new item improves it) or red (worse) with the change, and other stats gray. Planned: engine-backed verdicts (equip, keep as base, sell, salvage).
 - **Build search:** prompt box and tag filters, ranked results with ratings.
 - **Build viewer/editor:** passive tree with highlighted nodes, gear and armor-type panel, live stat and rating panel.
 - **Passive tree:** the full tree (coming soon).

@@ -1,6 +1,7 @@
 import { parseItem } from "@poe2/items";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { statKey, type Mark } from "@/lib/compare";
 import { ItemBreakdown } from "./item-breakdown";
 
 const item = (rarity: string, extra = "") =>
@@ -89,6 +90,103 @@ describe("item tooltip", () => {
     for (const section of container.querySelector(".tooltip-body")!.children) {
       expect(section.textContent).not.toBe("");
     }
+  });
+
+  describe("read against another item", () => {
+    const against = (marks: [string, Mark][]) =>
+      render(
+        <ItemBreakdown
+          item={item("Rare")}
+          against={{ marks: new Map(marks.map(([line, mark]) => [statKey(line), mark])) }}
+        />,
+      );
+
+    it("colours a higher line green and a lower one red, with the gap and a word for screen readers", () => {
+      against([
+        ["+6 to Strength", { tone: "better", deltas: [4] }],
+        ["+10 to Dexterity", { tone: "worse", deltas: [-2] }],
+      ]);
+
+      const better = screen.getByText("+6 to Strength").closest("li")!;
+      expect(better.firstElementChild).toHaveClass("text-better");
+      expect(better).toHaveTextContent("+4");
+      expect(better.querySelector(".sr-only")).toHaveTextContent("better");
+      const worse = screen.getByText("+10 to Dexterity").closest("li")!;
+      expect(worse.firstElementChild).toHaveClass("text-worse");
+      expect(worse).toHaveTextContent("-2");
+      expect(worse.querySelector(".sr-only")).toHaveTextContent("worse");
+    });
+
+    it("grays a different stat, and a gray line with numbers still shows them", () => {
+      against([
+        ["+6 to Strength", { tone: "neutral", deltas: [] }],
+        ["+10 to Dexterity", { tone: "neutral", deltas: [3] }],
+      ]);
+
+      const different = screen.getByText("+6 to Strength").closest("li")!;
+      expect(different.firstElementChild).toHaveClass("text-muted");
+      expect(different).not.toHaveTextContent(/[+-]\d+ ?(better|worse)/);
+      expect(different.querySelector(".sr-only")).toHaveTextContent("different");
+      expect(screen.getByText("+10 to Dexterity").closest("li")).toHaveTextContent("+3");
+    });
+
+    it("colours a base stat such as Armour", () => {
+      const worn = {
+        ...item("Rare"),
+        properties: [{ name: "Armour", value: "50", augmented: false }],
+      };
+      render(
+        <ItemBreakdown
+          item={worn}
+          against={{ marks: new Map([["Armour", { tone: "worse", deltas: [-12] }]]) }}
+        />,
+      );
+
+      expect(screen.getByText("50")).toHaveClass("text-worse");
+      expect(screen.getByText("50").closest("div")).toHaveTextContent("-12");
+    });
+
+    it("shows a glyph as well as the colour, and the change of every number in a range", () => {
+      against([["+6 to Strength", { tone: "worse", deltas: [0, -3] }]]);
+
+      const line = screen.getByText("+6 to Strength", { exact: false }).closest("li")!;
+      expect(line).toHaveTextContent("▼ 0, -3");
+    });
+
+    it("colours every line of one stat, with the change on the first only", () => {
+      const twice = parseItem(
+        "Item Class: Rings\nRarity: Rare\nA\nIron Ring\n--------\nItem Level: 3\n--------\n+10 to Strength\n+20 to Strength",
+      );
+      const marks = new Map([
+        [statKey("+10 to Strength"), { tone: "worse", deltas: [-5] } as Mark],
+      ]);
+      render(<ItemBreakdown item={twice} against={{ marks }} />);
+
+      const lines = screen.getAllByText(/to Strength/).map((el) => el.closest("li")!);
+      expect(lines).toHaveLength(2);
+      for (const line of lines) expect(line.firstElementChild).toHaveClass("text-worse");
+      expect(lines[0]).toHaveTextContent("-5");
+      expect(lines[1]).not.toHaveTextContent("-5");
+    });
+
+    it("marks a rune line too", () => {
+      const runed = parseItem(
+        "Item Class: Helmets\nRarity: Rare\nA\nGuarded Helm\n--------\nItem Level: 3\n--------\n+10% to Fire Resistance (rune)",
+      );
+      const marks = new Map([
+        [statKey("+10% to Fire Resistance"), { tone: "better", deltas: [5] } as Mark],
+      ]);
+      render(<ItemBreakdown item={runed} against={{ marks }} />);
+
+      expect(screen.getByText(/to Fire Resistance/).closest("li")).toHaveClass("text-better");
+    });
+
+    it("looks the same without a comparison", () => {
+      const { container } = render(<ItemBreakdown item={item("Rare")} />);
+
+      expect(container.querySelector(".text-better, .text-worse")).toBeNull();
+      expect(screen.queryByText("Only on the new item")).not.toBeInTheDocument();
+    });
   });
 
   it("draws corner ornaments that screen readers skip", () => {
