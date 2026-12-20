@@ -55,6 +55,16 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 - Done means tests, lint and typecheck pass.
 - Review pull requests against `docs/review-checklist.md`.
 
+## Models
+- **Opus:** engine design (`packages/engine`), desktop helper security code (keystroke, clipboard, WebSocket), and reviews.
+- **Sonnet:** routine features, tests, UI and docs.
+- **Haiku:** tiny edits.
+- Project agents in `.claude/agents/`: `reviewer` and `engine-architect` (both Opus).
+
+## Locking in verified features
+- When the user says a feature works as intended, use the `lock-in-tests` skill.
+- Do not change source code to fit a test. If a test disagrees with behaviour the user confirmed, fix the test or ask.
+
 ## Merging
 Claude Code may merge a pull request only when ALL of these are true:
 - CI is green (tests, lint, typecheck). If CI does not exist yet, do not merge; leave it for the user.
