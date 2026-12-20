@@ -5,7 +5,7 @@ import { Panel } from "@/components/panel";
 const SECTIONS = [
   [
     "/loot",
-    "Loot identifier",
+    "Loot appraisal",
     "See every modifier, tier and roll range of the item you just checked.",
   ],
   ["/builds", "Builds", "Search builds by what you want to play. Coming soon."],
@@ -26,9 +26,9 @@ export default function Home() {
       </p>
       <p className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
         <Link href="/loot" className="btn">
-          Open the loot identifier
+          Open the loot appraisal
         </Link>
-        <Link href="/helper" className="btn btn-quiet">
+        <Link href="/settings" className="btn btn-quiet">
           Set up the helper
         </Link>
       </p>

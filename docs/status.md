@@ -49,7 +49,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
 
 ## Next, in order
-1. UI shell: first pass on `feat/ui-shell` (theme, header, Home, Loot identifier at `/loot` with `/item` redirecting, Helper, and "coming soon" pages for Builds, Passive tree and Settings). One shared helper connection in the app shell: items arrive on any page, the last 10 are kept for the tab, and the header shows the last one. The look follows the game's interface using our own CSS (item tooltip, gold frames, item slots), on `feat/poe2-look`. Still to come: Build view/editor.
+1. UI shell: first pass on `feat/ui-shell` (theme, header, Home, Loot appraisal at `/loot` with `/item` redirecting, Helper, and "coming soon" pages for Builds, Passive tree and Settings). One shared helper connection in the app shell: items arrive on any page, the last 10 are kept for the tab, and the header shows the last one. The look follows the game's interface using our own CSS (item tooltip, gold frames, item slots), on `feat/poe2-look`. The Helper page is now the Desktop helper section of Settings (`/helper` redirects), on `feat/appraisal-rename-settings`. Still to come: Build view/editor. Next: `[feat/pob-import]`, then `[feat/character-home]` and `[feat/appraisal-compare]`.
 2. PoB2 sync + Equipped Gear panel (`/character`).
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Data pipeline (M1), can run in parallel in a git worktree.

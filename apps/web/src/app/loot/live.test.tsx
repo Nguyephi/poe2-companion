@@ -26,7 +26,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("Loot identifier live updates", () => {
+describe("Loot appraisal live updates", () => {
   it("connects to the helper on this computer as soon as the page loads", () => {
     render(<LootPage />, { wrapper: HelperProvider });
 

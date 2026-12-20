@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
 import { FakeSocket, open, sendItem } from "@/test/fake-helper";
 import BuildsPage from "./builds/page";
-import HelperPage from "./helper/page";
+import SettingsPage from "./settings/page";
 import LootPage from "./loot/page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
@@ -33,7 +33,7 @@ afterEach(() => {
 
 describe("shared helper feed", () => {
   it.each([
-    ["Helper", <HelperPage key="h" />],
+    ["Settings", <SettingsPage key="s" />],
     ["Builds", <BuildsPage key="b" />],
   ])("keeps an item that arrives on the %s page for the Loot page", (_name, page) => {
     const { rerender } = render(app(page));
@@ -51,7 +51,7 @@ describe("shared helper feed", () => {
     open();
     sendItem(ring("First"));
 
-    rerender(app(<HelperPage />));
+    rerender(app(<SettingsPage />));
     sendItem(ring("Second"));
     rerender(app(<LootPage />));
 

@@ -24,7 +24,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Loot identifier", () => {
+describe("Loot appraisal", () => {
   it("has no paste box or connect checkbox", () => {
     render(<LootPage />, { wrapper: HelperProvider });
 
@@ -59,7 +59,7 @@ describe("Loot identifier", () => {
   });
 });
 
-describe("Loot identifier rarity colours", () => {
+describe("Loot appraisal rarity colours", () => {
   it.each(["Normal", "Magic", "Rare", "Unique"])(
     "colours a %s item's name in the breakdown and the Recent items list",
     (rarity) => {

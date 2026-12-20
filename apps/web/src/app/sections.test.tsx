@@ -1,16 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HelperProvider } from "@/components/helper-provider";
 import { FakeSocket, open, socket } from "@/test/fake-helper";
 import BuildsPage from "./builds/page";
-import HelperPage from "./helper/page";
 import SettingsPage from "./settings/page";
 import TreePage from "./tree/page";
 
 describe.each([
   ["Builds", BuildsPage],
   ["Passive tree", TreePage],
-  ["Settings", SettingsPage],
 ])("%s page", (name, Page) => {
   it("is marked as coming soon", () => {
     render(<Page />);
@@ -20,7 +18,7 @@ describe.each([
   });
 });
 
-describe("Helper page", () => {
+describe("Settings page", () => {
   beforeEach(() => {
     sessionStorage.clear();
     FakeSocket.instances = [];
@@ -28,14 +26,33 @@ describe("Helper page", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the live connection status, the default hotkey and how to run the helper", () => {
-    const { container } = render(<HelperPage />, { wrapper: HelperProvider });
+  const show = () => render(<SettingsPage />, { wrapper: HelperProvider });
+  const section = (name: string) => screen.getByRole("region", { name });
+
+  it("has a Desktop helper section with the live status, how to run it and the notes", () => {
+    show();
+    const helper = within(section("Desktop helper"));
 
     expect(socket().url).toBe("ws://127.0.0.1:47321");
-    expect(screen.getByRole("status")).toHaveTextContent("Helper not running");
+    expect(helper.getByRole("status")).toHaveTextContent("Helper not running");
     open();
-    expect(screen.getByRole("status")).toHaveTextContent("Helper connected");
-    expect(container.querySelector("kbd")).toHaveTextContent("Ctrl+D");
-    expect(screen.getByText("pnpm helper:dev")).toBeInTheDocument();
+    expect(helper.getByRole("status")).toHaveTextContent("Helper connected");
+    expect(helper.getByRole("heading", { name: "Run it" })).toBeInTheDocument();
+    expect(helper.getByText("pnpm helper:dev")).toBeInTheDocument();
+    expect(section("Desktop helper").querySelector("kbd")).toHaveTextContent("Ctrl+D");
+    expect(helper.getByRole("heading", { name: "Good to know" })).toBeInTheDocument();
+    expect(helper.getByText(/puts your clipboard back/)).toBeInTheDocument();
+    expect(helper.getByRole("link", { name: "loot appraisal" })).toHaveAttribute("href", "/loot");
+  });
+
+  it("has an Account section that promises never to ask for a GGG password", () => {
+    show();
+    const account = section("Account");
+
+    expect(account).toHaveTextContent(
+      "Sign-in with a GGG account is coming once GGG reopens app registration.",
+    );
+    expect(account).toHaveTextContent("This site will never ask for your GGG password.");
+    expect(account.querySelector("input, form")).toBeNull();
   });
 });
