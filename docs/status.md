@@ -5,11 +5,12 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 ## Where we are
 - Phases 0-5 done: plan, repo (private, GitHub), CLAUDE.md, roadmap, lint/format, tests, CI.
 - Done and merged: item parser (`packages/items`, PR #6), legal footer (PR #5).
-- In progress: **PR #7, desktop helper** (`feat/helper-capture`). Not merged. Needs in-game fine-tuning.
+- Done and merged: desktop helper (PR #7). That version still has an optional overlay and Alt+D.
+- In progress: **overlay removal and the Alt+Shift+D hotkey** (`fix/helper-remove-overlay`, open PR). Not merged. Not yet tested in game.
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
-## PR #7: desktop helper, intended behaviour
+## Desktop helper, intended behaviour
 - One hotkey: **Alt+Shift+D** (configurable). Hover an item in game (inventory, stash, vendor, ground), press it.
 - The helper sends exactly one Ctrl+Alt+C to the game, reads the clipboard, restores the user's clipboard, parses the item, and pushes it over a local WebSocket (127.0.0.1 only, origin-checked).
 - The browser tab already open at `/item` updates in place: captured text goes into the paste box and the breakdown shows below. No reload, no focus change.
@@ -28,7 +29,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - **Helper also writes** (later): in-game `.build` file to `Documents\My Games\Path of Exile 2\BuildPlanner`, and a build-tuned `.filter` loot filter.
 
 ## Next, in order
-1. Finish and test PR #7, review it on the Opus tier (or the `reviewer` subagent), merge.
+1. Test the overlay-removal PR in game, review it on the Opus tier (or the `reviewer` subagent), merge.
 2. Model routing: `.claude/agents/reviewer.md` and `engine-architect.md` (Opus), Models section in CLAUDE.md. Optional global copy in `~/.claude/`.
 3. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.
 4. PoB2 sync + Equipped Gear panel (`/character`).
