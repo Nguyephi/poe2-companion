@@ -21,6 +21,14 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Parse Ctrl+C text: class, rarity, name, base, properties, requirements, sockets, ilvl, runes, implicits, explicits, corrupted `[feat/item-parser]`
 - [ ] Parse Ctrl+Alt+C extras: prefix/suffix, tier, roll ranges `[feat/item-parser-advanced]`
 
+## M3b. Desktop helper (parallel with M1)
+- [ ] Scaffold `apps/helper` (Electron + TypeScript), tray icon, settings (hotkey, game path) `[feat/helper-scaffold]`
+- [ ] Global hotkey: one Ctrl+Alt+C to the game window, read clipboard, restore it, emit item `[feat/helper-capture]`
+- [ ] Overlay window that loads the web app; preload API passes captured items `[feat/helper-overlay]`
+- [ ] Gear capture mode: file hovered equipped items by slot `[feat/helper-gear-capture]`
+- [ ] Tail `Client.txt` for zone, level and death events `[feat/helper-client-log]`
+- [ ] Windows installer build `[chore/helper-installer]`
+
 ## M2. Engine core (Opus-tier design and review)
 - [ ] Engine types and ModDB (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`, tags, conditions) `[feat/engine-moddb]`
 - [ ] Stat-text to mods parser using `stat_translations` `[feat/engine-stat-parser]`
@@ -30,17 +38,21 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Golden tests: 3 PoB2 builds match within tolerance `[test/engine-golden]`
 
 ## M3. Loot advisor
-- [ ] Equipped gear from PoB2 code or pasted items `[feat/advisor-gear-input]`
+- [ ] Equipped gear from helper gear capture, with PoB2 code or paste as fallback `[feat/advisor-gear-input]`
 - [ ] Compare item vs equipped slot (stat and DPS/eHP deltas) `[feat/advisor-compare]`
 - [ ] Verdict rules: equip, crafting base, sell, salvage, disenchant (rules in versioned data) `[feat/advisor-verdict]`
 - [ ] Potential estimate from open affixes and tiers `[feat/advisor-potential]`
 - [ ] poe.ninja pricing server route with caching and User-Agent `[feat/pricing-route]`
 - [ ] Loot advisor page `[feat/advisor-ui]`
 
+## M3c. Loot filter generator
+- [ ] Generate a `.filter` from the current build; write via helper or download `[feat/loot-filter]`
+
 ## M4. Tree viewer
 - [ ] Canvas renderer with pan/zoom from tree export `[feat/tree-render]`
 - [ ] Allocate/deallocate, highlight a node set, path finding to a node `[feat/tree-allocate]`
 - [ ] Live stat panel from the engine `[feat/tree-live-stats]`
+- [ ] Export the build as an in-game `.build` file (write via helper or download) `[feat/build-file-export]`
 
 ## M5. Build database
 - [ ] Supabase project, schema and migrations (builds, tags, ratings, user_builds, data_versions) `[feat/db-schema]`
