@@ -4,6 +4,8 @@ dist/
 out/
 coverage/
 packages/data/raw/
+# Generated game data, one line per base item
+packages/data/data/
 pnpm-lock.yaml
 next-env.d.ts
 .claude/

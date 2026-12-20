@@ -1,6 +1,34 @@
 /**
  * @poe2/data — versioned game-data package, one snapshot per game patch.
- * The extraction pipeline (passive tree export + datamined stats/mods/gems/monsters)
- * will write generated JSON here. Raw dumps go in ../raw (git-ignored).
+ * `pnpm data:update <patch>` writes data/<patch>/ (see scripts/update.mjs). Raw downloads go in
+ * ../raw (git-ignored). Data is © Grinding Gear Games; see README.md.
  */
-export const DATA_VERSION = "unversioned";
+import snapshot from "../data/1.0.0.5.3/base-items.json";
+import { validateBaseItems, type BaseItem } from "./base-items";
+
+export { GAME_CLASSES, type BaseItem, type BaseProperties, type Range } from "./base-items";
+
+/** The game patch the snapshot was taken from. */
+export const DATA_VERSION = "1.0.0.5.3";
+
+const BY_NAME = new Map<string, BaseItem[]>();
+for (const item of validateBaseItems(snapshot))
+  BY_NAME.set(item.name, [...(BY_NAME.get(item.name) ?? []), item]);
+
+/** Every base item of that name: several when drop tiers share one ("Studded Boots"). */
+export const baseItemVariants = (name: string): readonly BaseItem[] => BY_NAME.get(name) ?? [];
+
+/**
+ * A base item by its name (the "Skinning Knife" under a rare's own name). Undefined if we do not
+ * know it, or if several different bases share the name: use baseItemVariants then.
+ */
+export const baseItem = (name: string): BaseItem | undefined => {
+  const variants = BY_NAME.get(name);
+  return variants?.length === 1 ? variants[0] : undefined;
+};
+
+/** The item class as the game's item copies write it ("Daggers"), if the name has just one. */
+export const itemClassOf = (name: string): string | undefined => {
+  const classes = new Set(BY_NAME.get(name)?.map((item) => item.itemClass));
+  return classes.size === 1 ? [...classes][0] : undefined;
+};
