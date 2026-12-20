@@ -1,0 +1,23 @@
+Item Class: Helmets
+Rarity: Rare
+Pain Veil
+Guarded Helm
+--------
+Armour: 50 (augmented)
+Evasion Rating: 40 (augmented)
+--------
+Requires: Level 17, 11 Str, 11 Dex
+--------
+Item Level: 22
+--------
+{ Prefix Modifier "Thug's" (Tier: 5) — Life, Armour, Evasion }
+19(14-20)% increased Armour and Evasion
++17(11-19) to maximum Life
+{ Prefix Modifier "Beryl" (Tier: 10) — Mana }
++12(10-14) to maximum Mana
+{ Suffix Modifier "of Havoc" (Tier: 4) — Critical }
+18(15-19)% increased Critical Hit Chance
+{ Suffix Modifier "of the Newt" (Tier: 8) — Life }
+1.8(1-2) Life Regeneration per second
+{ Suffix Modifier "of the Fox" (Tier: 6) — Attribute }
++14(13-16) to Dexterity

@@ -1,0 +1,34 @@
+Item Class: Daggers
+Rarity: Rare
+Victory Impaler
+Skinning Knife
+--------
+Physical Damage: 10-26 (augmented)
+Elemental Damage: 5-6 (cold), 2-23 (lightning)
+Critical Hit Chance: 14.00%
+Attacks per Second: 1.84 (augmented)
+--------
+Requires: Level 16, 21 Dex, 16 Int
+--------
+Sockets: S 
+--------
+Item Level: 20
+--------
+Adds 1 to 10 Lightning Damage (rune)
+--------
+{ Implicit Modifier — Life }
+Gain 10(8-12) Life per enemy killed
+--------
+{ Prefix Modifier "Chilled" (Tier: 9) — Damage, Elemental, Cold, Attack }
+Adds 5(3-5) to 6(6-9) Cold Damage
+{ Prefix Modifier "Journeyman's" (Tier: 7) — Damage, Physical, Attack }
+23(20-24)% increased Physical Damage
++30(21-46) to Accuracy Rating
+{ Prefix Modifier "Buzzing" (Tier: 9) — Damage, Elemental, Lightning, Attack }
+Adds 1 to 13(13-19) Lightning Damage
+{ Suffix Modifier "of Ease" (Tier: 7) — Attack, Speed }
+8(8-10)% increased Attack Speed
+{ Suffix Modifier "of the Brawler" (Tier: 5) }
+Causes 31(31-40)% increased Stun Buildup
+{ Suffix Modifier "of Rejuvenation" (Tier: 4) — Life, Attack }
+Grants 2 Life per Enemy Hit
