@@ -77,6 +77,14 @@ Each task in `TODO.md` is sized for one session and one PR.
 
 **M3c. Loot filter generator.** Generate a `.filter` from the current build (bases, item classes, minimum tiers worth checking) and write it through the helper or offer it as a download.
 
+**M3d. Keyword tooltips.** Hovering a game keyword anywhere in the app (or focusing it, for keyboard and touch) shows its in-game explanation in a small tooltip. Keywords are damage types (such as Cold and Lightning), attributes (such as Dexterity), ailments, buffs and similar terms.
+
+- Definitions come only from game data in `packages/data`, never written from memory or copied from third-party guides.
+- GGG is credited as for the other data.
+- Unknown terms get no tooltip.
+- During M1, investigate whether the RePoE PoE2 export or the other pinned sources include keyword or glossary text. Ask the user before adding any new source.
+- Depends on M1 (data) and the UI shell (see `docs/status.md`).
+
 **M4. Passive tree viewer.** Render the tree from the export (canvas, pan and zoom), allocate and deallocate nodes, highlight a node set, show live stats from the engine. Export the build as an in-game `.build` file.
 
 **M5. Build database.** Supabase schema and migrations. Ingest PoB2 codes and `.build` files, re-score with the engine, auto-tag, store ratings. Seed with a curated starter set.
@@ -92,8 +100,9 @@ Later: clipboard helper for one-key item capture, Claude connector (MCP) like Sa
 ## Order and parallel work
 
 ```
-M0 ──┬─> M1 ──> M2 ──┬─> M3 (advisor logic) ──> M3c (loot filter)
-     │               ├─> M4 ──> M5 ──> M6 ──> M7
+M0 ──┬─> M1 ──┬─> M2 ──┬─> M3 (advisor logic) ──> M3c (loot filter)
+     │        │        └─> M4 ──> M5 ──> M6 ──> M7
+     │        └─> M3d (keyword tooltips, also needs the UI shell)
      ├─> M3a (item text parser, no engine needed)
      └─> M3b (desktop helper, no engine needed)
 ```

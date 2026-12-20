@@ -30,6 +30,11 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Tail `Client.txt` for zone, level and death events `[feat/helper-client-log]`
 - [ ] Windows installer build `[chore/helper-installer]`
 
+## M3d. Keyword tooltips (needs M1 and the UI shell)
+- [ ] Find and validate the glossary source in the data pipeline (ask before adding a new source) `[feat/data-glossary]`
+- [ ] Shared `<Keyword>` tooltip component with tests, including keyboard focus `[feat/keyword-tooltip]`
+- [ ] Auto-link known keywords in item breakdowns and later pages `[feat/keyword-linking]`
+
 ## M2. Engine core (Opus-tier design and review)
 - [ ] Engine types and ModDB (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`, tags, conditions) `[feat/engine-moddb]`
 - [ ] Stat-text to mods parser using `stat_translations` `[feat/engine-stat-parser]`

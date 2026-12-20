@@ -41,8 +41,9 @@ Low-severity desktop helper issues from the PR #8 review:
 2. PoB2 sync + Equipped Gear panel (`/character`).
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Data pipeline (M1), can run in parallel in a git worktree.
-5. Engine core (M2), Opus tier, single session.
-6. Loot advisor verdicts, tree viewer, build DB, prompt search (see roadmap).
+5. Keyword tooltips (M3d)
+6. Engine core (M2), Opus tier, single session.
+7. Loot advisor verdicts, tree viewer, build DB, prompt search (see roadmap).
 
 ## Inputs still needed from the user
 - More item samples in `samples/`: a plain Ctrl+C copy, a magic item, a unique, jewellery, a corrupted item.
