@@ -1,26 +1,189 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * An in-game look made from our own CSS only: layered darks, grain from gradients, thin gold double
+ * borders and inner shadows. No GGG art, textures, icons or fonts.
+ */
+@theme {
+  --color-background: #0d0e11;
+  --color-surface: #17191e;
+  --color-line: #4a402c;
+  --color-foreground: #ece8df;
+  --color-muted: #a5a096;
+  --color-gold: #cba75e;
+  --color-gold-deep: #a5843f;
+  --color-danger: #ee6a5f;
+  --color-rarity-normal: #cfd2d6;
+  --color-rarity-magic: #93a9ff;
+  --color-rarity-rare: #f2dc6b;
+  --color-rarity-unique: #e08b4c;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --animate-arrive: arrive 240ms ease-out;
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--color-background);
+    /* Two fine crossed hatchings read as grain; the vignette lifts the top of the page. */
+    background-image:
+      repeating-linear-gradient(37deg, rgb(255 255 255 / 0.014) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(-53deg, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 4px),
+      radial-gradient(120% 70% at 50% 0%, rgb(255 236 200 / 0.05), transparent 70%);
+    background-attachment: fixed;
+    color: var(--color-foreground);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    line-height: 1.6;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), Georgia, serif;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* A panel: gold line, a dark gap, a second fainter line, and shade falling inwards. */
+  .frame {
+    position: relative;
+    background: linear-gradient(180deg, #1c1e24, var(--color-surface) 40%, #131418);
+    border: 1px solid var(--color-line);
+    box-shadow:
+      inset 0 0 0 3px var(--color-background),
+      inset 0 0 0 4px rgb(203 167 94 / 0.28),
+      inset 0 0 28px rgb(0 0 0 / 0.6),
+      0 10px 30px rgb(0 0 0 / 0.5);
+  }
+
+  .corner {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    color: var(--color-gold);
+    pointer-events: none;
+  }
+
+  .tooltip-banner {
+    --tint: var(--color-muted);
+    --banner-tint: 14%;
+    margin: 5px 5px 0;
+    padding: 0.75rem 1.5rem;
+    text-align: center;
+    background: color-mix(in srgb, var(--tint) var(--banner-tint), var(--color-surface));
+    border-bottom: 1px solid color-mix(in srgb, var(--tint) 55%, transparent);
+    box-shadow: inset 0 0 22px rgb(0 0 0 / 0.35);
+  }
+  .tooltip-banner[data-rarity="Normal"] {
+    --tint: var(--color-rarity-normal);
+  }
+  .tooltip-banner[data-rarity="Magic"] {
+    --tint: var(--color-rarity-magic);
+  }
+  .tooltip-banner[data-rarity="Rare"] {
+    --tint: var(--color-rarity-rare);
+  }
+  .tooltip-banner[data-rarity="Unique"] {
+    --tint: var(--color-rarity-unique);
+  }
+
+  /* A thin rule between sections that fades out at both ends, as in the game's tooltips. */
+  .tooltip-body > * + *::before {
+    content: "";
+    display: block;
+    height: 1px;
+    margin: 0.6rem auto;
+    width: 80%;
+    background: linear-gradient(90deg, transparent, var(--color-gold-deep), transparent);
+  }
+
+  .btn {
+    display: inline-block;
+    padding: 0.5rem 1.25rem;
+    font-weight: 600;
+    color: var(--color-background);
+    background: linear-gradient(180deg, var(--color-gold), var(--color-gold-deep));
+    border: 1px solid #e3c888;
+    box-shadow:
+      inset 0 0 0 2px rgb(0 0 0 / 0.35),
+      0 2px 6px rgb(0 0 0 / 0.5);
+    transition: box-shadow 160ms;
+  }
+  .btn-quiet {
+    color: var(--color-gold);
+    background: var(--color-surface);
+    border-color: var(--color-line);
+  }
+  .btn:hover {
+    box-shadow:
+      inset 0 0 0 2px rgb(0 0 0 / 0.35),
+      0 0 14px rgb(203 167 94 / 0.55);
+  }
+
+  /* An inventory slot, edged in the item's rarity colour (the button's text colour). */
+  .slot {
+    background: radial-gradient(circle at 50% 30%, #20222a, #101115);
+    border: 1px solid color-mix(in srgb, currentColor 40%, var(--color-background));
+    box-shadow: inset 0 0 14px rgb(0 0 0 / 0.75);
+    transition: box-shadow 160ms;
+  }
+  .slot:hover {
+    box-shadow:
+      inset 0 0 14px rgb(0 0 0 / 0.5),
+      0 0 12px color-mix(in srgb, currentColor 45%, transparent);
+  }
+  .slot[aria-current="true"] {
+    border-color: currentColor;
+    box-shadow: inset 0 0 16px color-mix(in srgb, currentColor 22%, transparent);
+  }
+
+  .nav-link {
+    display: inline-block;
+    padding: 0.25rem 0;
+    color: var(--color-muted);
+    border-bottom: 2px solid transparent;
+    transition:
+      color 160ms,
+      text-shadow 160ms;
+  }
+  .nav-link:hover {
+    color: var(--color-foreground);
+    text-shadow: 0 0 10px rgb(203 167 94 / 0.7);
+  }
+  .nav-link[aria-current="page"] {
+    color: var(--color-foreground);
+    border-bottom-color: var(--color-gold);
+    box-shadow: 0 6px 10px -6px var(--color-gold);
+  }
 }

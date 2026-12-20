@@ -85,6 +85,15 @@ Each task in `TODO.md` is sized for one session and one PR.
 - During M1, investigate whether the RePoE PoE2 export or the other pinned sources include keyword or glossary text. Ask the user before adding any new source.
 - Depends on M1 (data) and the UI shell (see `docs/status.md`).
 
+**Character on Home and item comparison (planned).**
+
+1. `[feat/pob-import]` (a task in M2; build it next): read a PoB2 build code or saved PoB2 file into tree, items and skills.
+2. `[feat/character-home]`: Home shows your equipped gear and build from that import.
+3. `[feat/appraisal-compare]`: the Loot appraisal shows an incoming item beside the equipped item in the same slot, with stat differences read from the two items' text.
+4. Later: engine-backed verdicts (equip, keep as base, sell, salvage), which need the engine slices and are the M3 verdict rules.
+
+A `.build` file holds no rare item mods, so gear comparison needs a PoB2 code or saved PoB2 file.
+
 **M4. Passive tree viewer.** Render the tree from the export (canvas, pan and zoom), allocate and deallocate nodes, highlight a node set, show live stats from the engine. Export the build as an in-game `.build` file.
 
 **M5. Build database.** Supabase schema and migrations. Ingest PoB2 codes and `.build` files, re-score with the engine, auto-tag, store ratings. Seed with a curated starter set.

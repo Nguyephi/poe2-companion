@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Old addresses. The query string is passed through, so /item?helperPort=5005 keeps working.
+  redirects: async () => [
+    { source: "/item", destination: "/loot", permanent: false },
+    { source: "/helper", destination: "/settings", permanent: false },
+  ],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

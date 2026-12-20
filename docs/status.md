@@ -13,9 +13,9 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 ## Desktop helper, intended behaviour
 - One hotkey: **Ctrl+D** by default (configurable). Saved settings keep whatever hotkey they hold. Hover an item in game (inventory, stash, vendor, ground), press it.
 - The helper sends exactly one Ctrl+Alt+C to the game, reads the clipboard, restores the user's clipboard, parses the item, and pushes it over a local WebSocket (127.0.0.1 only, origin-checked).
-- The browser tab already open at `/item` updates in place: the captured item's breakdown replaces the shown one, and it joins a "Recent items" list (last 10). No reload, no focus change. No paste box.
+- The browser tab already open at `/loot` updates in place: the captured item's breakdown replaces the shown one, and it joins a "Recent items" list (last 10). No reload, no focus change. No paste box.
 - **No overlay window, ever.** The user explicitly does not want any window popping up over the game. The only helper window is settings, opened from the tray.
-- `/item` connects to the helper on load with no user action (127.0.0.1 only), retries quietly with backoff (3 s doubling to 30 s), and shows "Helper connected" or "Helper not running. Start it from the tray".
+- `/loot` connects to the helper on load with no user action (127.0.0.1 only), retries quietly with backoff (3 s doubling to 30 s), and shows "Helper connected" or "Helper not running. Start it from the tray".
 - Unversioned settings files with the very first default, Alt+D, move to the current default on load. No other hotkey exists.
 - Each capture logs its steps to the helper terminal for debugging.
 - Testing tip: quit the old helper from the tray (and end leftover Electron processes) before restarting `pnpm helper:dev`.
@@ -49,7 +49,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
 
 ## Next, in order
-1. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.
+1. UI shell: first pass on `feat/ui-shell` (theme, header, Home, Loot appraisal at `/loot` with `/item` redirecting, Helper, and "coming soon" pages for Builds, Passive tree and Settings). One shared helper connection in the app shell: items arrive on any page, the last 10 are kept for the tab, and the header shows the last one. The look follows the game's interface using our own CSS (item tooltip, gold frames, item slots), on `feat/poe2-look`. The Helper page is now the Desktop helper section of Settings (`/helper` redirects), on `feat/appraisal-rename-settings`. Still to come: Build view/editor. Next: `[feat/pob-import]`, then `[feat/character-home]` and `[feat/appraisal-compare]`.
 2. PoB2 sync + Equipped Gear panel (`/character`).
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Data pipeline (M1), can run in parallel in a git worktree.

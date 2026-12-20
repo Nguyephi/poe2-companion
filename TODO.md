@@ -49,7 +49,17 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Verdict rules: equip, crafting base, sell, salvage, disenchant (rules in versioned data) `[feat/advisor-verdict]`
 - [ ] Potential estimate from open affixes and tiers `[feat/advisor-potential]`
 - [ ] poe.ninja pricing server route with caching and User-Agent `[feat/pricing-route]`
-- [ ] Loot advisor page `[feat/advisor-ui]`
+- [ ] Loot appraisal page `[feat/advisor-ui]`
+
+## UI shell
+- [x] Theme, header navigation, Home, Loot appraisal at `/loot` (`/item` redirects), Helper page, "coming soon" pages `[feat/ui-shell]`
+- [x] One shared helper connection and capture list; last item in the header `[feat/ui-shell]`
+- [x] Rename to Loot appraisal; Helper page moved into Settings (`/helper` redirects), Account section `[feat/appraisal-rename-settings]`
+- [ ] Build view/editor page `[feat/ui-build-view]`
+
+## Character and comparison (after `[feat/pob-import]`)
+- [ ] Home shows equipped gear and build from a PoB2 code or saved file `[feat/character-home]`
+- [ ] Loot appraisal: incoming item beside the equipped item in the same slot, with stat differences; engine-backed verdicts come later `[feat/appraisal-compare]`
 
 ## M3c. Loot filter generator
 - [ ] Generate a `.filter` from the current build; write via helper or download `[feat/loot-filter]`

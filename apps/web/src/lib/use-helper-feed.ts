@@ -5,10 +5,25 @@ const DEFAULT_PORT = 47321;
 const RETRY_MS = 3000;
 const MAX_RETRY_MS = 30_000;
 
-/** The helper's port can be changed; open `/item?helperPort=5005` to match. */
+const PORT_KEY = "poe2-helper-port";
+
+const validPort = (value: string | null) => {
+  const port = Number(value);
+  return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : null;
+};
+
+/**
+ * The helper's port can be changed; open `/loot?helperPort=5005` to match. It is remembered for
+ * this browser tab, because the header links do not carry the query string.
+ */
 function helperPort(): number {
-  const port = Number(new URLSearchParams(window.location.search).get("helperPort"));
-  return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_PORT;
+  const asked = validPort(new URLSearchParams(window.location.search).get("helperPort"));
+  try {
+    if (asked) sessionStorage.setItem(PORT_KEY, String(asked));
+    return asked ?? validPort(sessionStorage.getItem(PORT_KEY)) ?? DEFAULT_PORT;
+  } catch {
+    return asked ?? DEFAULT_PORT; // Storage can be blocked.
+  }
 }
 
 function itemText(data: unknown): string | null {

@@ -1,10 +1,11 @@
 # Screens
 
-- **Home:** connect your character, shortcuts.
-- **Loot advisor:** captured item (from the helper hotkey), equipped gear, verdict and stat deltas.
+- **Home:** how to check an item and shortcuts. Planned: your equipped gear and build, loaded from a PoB2 code or saved file (signing in to GGG waits for GGG OAuth).
+- **Loot appraisal** (`/loot`; `/item` redirects there): captured item (from the helper hotkey), shown as a tooltip. Items arrive on any page; the header shows the last one. Planned: the equipped item in the same slot side by side with stat differences, later engine-backed verdicts (equip, keep as base, sell, salvage).
 - **Build search:** prompt box and tag filters, ranked results with ratings.
 - **Build viewer/editor:** passive tree with highlighted nodes, gear and armor-type panel, live stat and rating panel.
-- **Settings:** account, league, data version.
+- **Passive tree:** the full tree (coming soon).
+- **Settings** (`/helper` redirects here): Desktop helper (live connection status, how to run it, notes) and Account; later league and data version.
 
 ## Flow
-Home -> Loot advisor, or Build search -> Build viewer/editor.
+Home -> Loot appraisal, or Build search -> Build viewer/editor.
