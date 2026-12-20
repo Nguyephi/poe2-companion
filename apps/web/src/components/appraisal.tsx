@@ -2,7 +2,7 @@
 
 import type { ParsedItem } from "@poe2/items";
 import { useState } from "react";
-import { annotateEquipped, annotateIncoming, isSameItem, slotsFor } from "@/lib/compare";
+import { annotate, isSameItem, slotsFor } from "@/lib/compare";
 import { itemName } from "@/lib/item-name";
 import { useCharacter } from "./character-provider";
 import { ItemBreakdown } from "./item-breakdown";
@@ -52,7 +52,7 @@ export function Appraisal({ item }: { item: ParsedItem }) {
             item={item}
             against={
               // With two equipped items the new one would read differently against each.
-              showing && filled.length === 1 ? annotateIncoming(filled[0]!.item, item) : undefined
+              showing && filled.length === 1 ? annotate(item, filled[0]!.item) : undefined
             }
           />
         </div>
@@ -60,7 +60,7 @@ export function Appraisal({ item }: { item: ParsedItem }) {
           filled.map((entry) => (
             <div key={entry.slot} className="flex flex-col [&>article]:flex-1">
               <p className="mb-1 text-center text-sm text-muted">{`Equipped: ${entry.slot}`}</p>
-              <ItemBreakdown item={entry.item} against={annotateEquipped(entry.item, item)} />
+              <ItemBreakdown item={entry.item} against={annotate(entry.item, item)} />
             </div>
           ))}
       </div>
@@ -81,9 +81,9 @@ export function Appraisal({ item }: { item: ParsedItem }) {
       <div className="text-sm text-muted">
         {filled.length > 0 && (
           <p>
-            Compare shows what you have equipped beside this item. On the equipped item, green means
-            the new item would improve that stat, red that it would make it worse, with the change,
-            and gray is a stat the other item does not have.
+            Compare shows what you have equipped beside this item. On each item, green means that
+            stat is better than on the other item, red that it is worse, with the difference, and
+            gray is a stat the other item does not have.
           </p>
         )}
         {item.unidentified && <p>Unidentified: its modifiers are not known yet.</p>}

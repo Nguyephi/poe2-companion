@@ -101,19 +101,19 @@ describe("Loot appraisal against equipped gear", () => {
     expect(panel("Ring 1").querySelector(".text-better, .text-worse")).toBeNull();
   });
 
-  it("colours a shared stat green when the new item would raise it, with the change", () => {
+  it("colours a shared stat red on the equipped item when it is lower, with the difference", () => {
     storeSampleCharacter();
     capture(helmet.replace("+17(11-19) to maximum Life", "+21(11-19) to maximum Life"));
 
     compare();
 
     const line = within(panel("Helmet")).getByText("+17 to maximum Life", { exact: false });
-    expect(line).toHaveClass("text-better");
-    expect(line).toHaveTextContent("▲ +4");
+    expect(line).toHaveClass("text-worse");
+    expect(line).toHaveTextContent("▼ -4");
     expect(panel("Helmet")).not.toHaveTextContent(/null|undefined|NaN/);
   });
 
-  it("colours the new item's lines the same way when there is one equipped item", () => {
+  it("reads the new item's lines from its own side when there is one equipped item", () => {
     storeSampleCharacter();
     capture(helmet.replace("+17(11-19) to maximum Life", "+21(11-19) to maximum Life"));
 
@@ -127,15 +127,15 @@ describe("Loot appraisal against equipped gear", () => {
     expect(line).toHaveTextContent("▲ +4");
   });
 
-  it("colours a shared stat red when the new item would lower it", () => {
+  it("colours a shared stat green on the equipped item when it is higher", () => {
     storeSampleCharacter();
     capture(helmet.replace("+17(11-19) to maximum Life", "+13(11-19) to maximum Life"));
 
     compare();
 
     const line = within(panel("Helmet")).getByText("+17 to maximum Life", { exact: false });
-    expect(line).toHaveClass("text-worse");
-    expect(line).toHaveTextContent("▼ -4");
+    expect(line).toHaveClass("text-better");
+    expect(line).toHaveTextContent("▲ +4");
   });
 
   it("says what the colours mean and what the estimate leaves out", () => {
@@ -143,7 +143,7 @@ describe("Loot appraisal against equipped gear", () => {
 
     capture(ring);
 
-    expect(screen.getByText(/green means\s+the new item would improve/)).toBeInTheDocument();
+    expect(screen.getByText(/green means that\s+stat is better/)).toBeInTheDocument();
     expect(screen.getByText(/does not\s+cover weapon damage/)).toBeInTheDocument();
   });
 

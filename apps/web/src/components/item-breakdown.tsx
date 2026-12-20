@@ -9,7 +9,6 @@ const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1
 const rollText = (line: ModLine) => line.rolls.map((r) => `${r.min}–${r.max}`).join(", ");
 
 const TONE = { better: "text-better", worse: "text-worse", neutral: "text-muted" } as const;
-const WORD = { better: "better", worse: "worse" } as const;
 const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 
 // A glyph as well as the colour, so colour is never the only signal.

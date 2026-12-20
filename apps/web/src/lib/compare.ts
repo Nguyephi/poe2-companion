@@ -106,19 +106,13 @@ function stats(item: ParsedItem): Map<string, Stat> {
   return found;
 }
 
-const write = ({ parts, plus, values }: Stat) =>
-  parts.reduce((line, part, i) => {
-    const value = values[i - 1] ?? 0;
-    return `${line}${plus[i - 1] && value >= 0 ? "+" : ""}${value}${part}`;
-  });
-
 const DEFENCES = ["Armour", "Evasion Rating", "Energy Shield"];
 
 export type Tone = "better" | "worse" | "neutral";
 
 export interface Mark {
   tone: Tone;
-  /** Appraised minus equipped, for each number: what swapping to the appraised item changes. Empty for a stat only the equipped item has. */
+  /** This item's number minus the other item's, for each number. Empty for a stat only this item has. */
   deltas: number[];
 }
 
@@ -151,58 +145,38 @@ function mark(deltas: number[], way: 1 | -1 | 0): Mark | undefined {
 }
 
 /**
- * The equipped item read against the appraised one, as swapping to the appraised item would change
- * it: better or worse for a stat both have, neutral for a stat only one has.
+ * One item's lines read against the other item's, from this item's side: green when this item's
+ * stat is better, red when it is worse, with this item's number minus the other's. A stat only
+ * this item has is neutral. Call it once for each card, with the items swapped, and both read alike.
  */
-export function annotateEquipped(equipped: ParsedItem, incoming: ParsedItem): Annotation {
+export function annotate(item: ParsedItem, other: ParsedItem): Annotation {
   const marks = new Map<string, Mark>();
 
   for (const name of DEFENCES) {
-    const [worn, now] = [equipped, incoming].map((item) =>
-      item.properties.find((property) => property.name === name)?.value.replace(/,/g, ""),
+    const [mine, theirs] = [item, other].map((each) =>
+      each.properties.find((property) => property.name === name)?.value.replace(/,/g, ""),
     );
-    if (worn === undefined || now === undefined) continue;
-    const found = mark([round(Number(now) - Number(worn))], 1);
+    if (mine === undefined || theirs === undefined) continue;
+    const found = mark([round(Number(mine) - Number(theirs))], 1);
     if (found) marks.set(name, found);
   }
-  // Its modifiers are hidden, not absent, so there is nothing to read against.
-  if (incoming.unidentified) return { marks };
+  // Their modifiers are hidden, not absent, so there is nothing to read against.
+  if (other.unidentified) return { marks };
 
-  const worn = stats(equipped);
-  const appraised = stats(incoming);
-  for (const [key, stat] of worn) {
-    const other = appraised.get(key);
-    if (!other) {
+  const own = stats(item);
+  const theirs = stats(other);
+  for (const [key, stat] of own) {
+    const match = theirs.get(key);
+    if (!match) {
       marks.set(key, { tone: "neutral", deltas: [] });
       continue;
     }
     const found = mark(
-      stat.values.map((value, i) => round((other.values[i] ?? 0) - value)),
+      stat.values.map((value, i) => round(value - (match.values[i] ?? 0))),
       direction(key),
     );
     if (found) marks.set(key, found);
   }
 
-  return { marks };
-}
-
-/**
- * The same facts seen from the appraised item's lines, so both cards read alike: the verdict and
- * change of a shared stat are the same on both, a stat only one item has is neutral on its card.
- */
-export function annotateIncoming(equipped: ParsedItem, incoming: ParsedItem): Annotation {
-  const { marks: onEquipped } = annotateEquipped(equipped, incoming);
-  const marks = new Map<string, Mark>();
-  for (const name of DEFENCES) {
-    const found = onEquipped.get(name);
-    if (found) marks.set(name, found);
-  }
-  if (incoming.unidentified) return { marks };
-
-  const worn = stats(equipped);
-  for (const key of stats(incoming).keys()) {
-    const found = worn.has(key) ? onEquipped.get(key) : { tone: "neutral" as const, deltas: [] };
-    if (found) marks.set(key, found);
-  }
   return { marks };
 }
