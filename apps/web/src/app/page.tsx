@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Keys } from "@/components/keys";
+import { Panel } from "@/components/panel";
 
 const SECTIONS = [
   [
@@ -24,29 +25,28 @@ export default function Home() {
         without taking you out of the game.
       </p>
       <p className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Link
-          href="/loot"
-          className="rounded bg-gold px-4 py-2 font-semibold text-background transition-opacity hover:opacity-90"
-        >
+        <Link href="/loot" className="btn">
           Open the loot identifier
         </Link>
-        <Link href="/helper" className="text-gold underline underline-offset-4">
+        <Link href="/helper" className="btn btn-quiet">
           Set up the helper
         </Link>
       </p>
 
-      <ul className="mt-12 divide-y divide-line border-y border-line">
-        {SECTIONS.map(([href, name, what]) => (
-          <li key={href} className="py-4">
-            <h2 className="text-xl font-semibold">
-              <Link href={href} className="hover:text-gold">
-                {name}
-              </Link>
-            </h2>
-            <p className="text-muted">{what}</p>
-          </li>
-        ))}
-      </ul>
+      <Panel className="mt-12">
+        <ul className="divide-y divide-line">
+          {SECTIONS.map(([href, name, what]) => (
+            <li key={href} className="py-4">
+              <h2 className="text-xl font-semibold">
+                <Link href={href} className="hover:text-gold">
+                  {name}
+                </Link>
+              </h2>
+              <p className="text-muted">{what}</p>
+            </li>
+          ))}
+        </ul>
+      </Panel>
       <p className="mt-4 text-sm text-muted">
         Loading your character from your account is not possible yet: Grinding Gear Games is not
         accepting new app registrations.

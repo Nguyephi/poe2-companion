@@ -1,5 +1,7 @@
 import type { Mod, ModLine, ParsedItem } from "@poe2/items";
+import { itemName } from "@/lib/item-name";
 import { rarityClass } from "@/lib/rarity";
+import { Corners } from "./corners";
 
 const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -17,10 +19,11 @@ function modDetails(mod: Mod, line: ModLine): string {
     .join(" · ");
 }
 
+/** One part of the tooltip. Its title is for screen readers only: the game shows none. */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
-      <h3 className="mb-1 font-semibold">{title}</h3>
+      <h3 className="sr-only">{title}</h3>
       {children}
     </section>
   );
@@ -30,12 +33,12 @@ function ModList({ title, mods }: { title: string; mods: Mod[] }) {
   if (mods.length === 0) return null;
   return (
     <Section title={title}>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1">
         {mods.flatMap((mod, modIndex) =>
           mod.lines.map((line, lineIndex) => (
             <li key={`${modIndex}-${lineIndex}`}>
-              <div>{line.text}</div>
-              <div className="text-sm text-muted">{modDetails(mod, line)}</div>
+              <div className="text-rarity-magic">{line.text}</div>
+              <div className="text-xs leading-tight text-muted">{modDetails(mod, line)}</div>
             </li>
           )),
         )}
@@ -44,11 +47,19 @@ function ModList({ title, mods }: { title: string; mods: Mod[] }) {
   );
 }
 
-function TextList({ title, lines }: { title: string; lines: string[] }) {
+function TextList({
+  title,
+  lines,
+  className,
+}: {
+  title: string;
+  lines: string[];
+  className: string;
+}) {
   if (lines.length === 0) return null;
   return (
     <Section title={title}>
-      <ul>
+      <ul className={className}>
         {lines.map((line, index) => (
           <li key={index}>{line}</li>
         ))}
@@ -57,6 +68,7 @@ function TextList({ title, lines }: { title: string; lines: string[] }) {
   );
 }
 
+/** The captured item, laid out like the game's tooltip. */
 export function ItemBreakdown({ item }: { item: ParsedItem }) {
   if (!item.itemClass && !item.rarity) {
     return <p role="alert">This does not look like an item copied from the game.</p>;
@@ -72,14 +84,8 @@ export function ItemBreakdown({ item }: { item: ParsedItem }) {
     .filter(Boolean)
     .join(", ");
 
-  const facts: [string, string | number | null][] = [
-    ["Item class", item.itemClass],
-    ["Rarity", item.rarity],
-    ["Base type", item.baseType],
-    ["Item level", item.itemLevel],
-    ["Quality", item.quality === null ? null : `${item.quality}%`],
-    ["Requires", requirements || null],
-    ["Sockets", item.sockets.join(" ") || null],
+  const properties: [string, string][] = [
+    ...(item.quality === null ? [] : [["Quality", `${item.quality}%`] as [string, string]]),
     ...item.properties
       .filter((p) => p.name !== "Quality")
       .map((p): [string, string] => [p.name, p.value]),
@@ -90,31 +96,63 @@ export function ItemBreakdown({ item }: { item: ParsedItem }) {
     item.fractured && "Fractured",
     item.mirrored && "Mirrored",
     item.unidentified && "Unidentified",
-  ].filter(Boolean);
+  ].filter((state) => state !== false);
+
+  // Magic and normal copies carry their base type inside the name.
+  const hasOwnName = item.rarity === "Rare" || item.rarity === "Unique";
 
   return (
-    <div className="flex motion-safe:animate-arrive flex-col gap-4 rounded border border-line bg-surface p-4">
-      <h2
-        className={`border-b border-line pb-3 text-center text-2xl font-semibold ${rarityClass(item.rarity)}`}
-      >
-        {item.name ?? item.baseType ?? "Unnamed item"}
-      </h2>
-      {states.length > 0 && <p className="font-medium text-danger">{states.join(", ")}</p>}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4">
-        {facts
-          .filter(([, value]) => value !== null)
-          .map(([name, value]) => (
-            <div key={name} className="contents">
-              <dt className="text-muted">{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-      </dl>
-      <TextList title="Runes" lines={item.runes.map((r) => r.text)} />
-      <TextList title="Enchantments" lines={item.enchants.map((e) => e.text)} />
-      <ModList title="Implicit modifiers" mods={item.implicits} />
-      <ModList title="Explicit modifiers" mods={item.explicits} />
-      <TextList title="Unparsed lines" lines={item.unparsed} />
-    </div>
+    <article className="frame mx-auto w-full max-w-md text-center motion-safe:animate-arrive">
+      <header className="tooltip-banner" data-rarity={item.rarity}>
+        <h2 className={`text-2xl font-semibold ${rarityClass(item.rarity)}`}>{itemName(item)}</h2>
+        {hasOwnName && item.name && item.baseType && (
+          <p className="font-display text-foreground">{item.baseType}</p>
+        )}
+        {item.rarity && <p className="sr-only">{item.rarity} item</p>}
+      </header>
+
+      <div className="tooltip-body px-5 pt-3 pb-5">
+        <div>
+          {item.itemClass && <p className="text-muted">{item.itemClass}</p>}
+          <dl>
+            {properties.map(([name, value]) => (
+              <div key={name}>
+                <dt className="inline text-muted">{name}:</dt>{" "}
+                <dd className="inline text-foreground">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        {requirements && <p className="text-muted">{`Requires: ${requirements}`}</p>}
+        {item.itemLevel !== null && <p className="text-muted">{`Item Level: ${item.itemLevel}`}</p>}
+        {item.sockets.length > 0 && <p className="text-muted">Sockets: {item.sockets.join(" ")}</p>}
+        <TextList
+          title="Runes"
+          lines={item.runes.map((r) => r.text)}
+          className="text-rarity-magic"
+        />
+        <TextList
+          title="Enchantments"
+          lines={item.enchants.map((e) => e.text)}
+          className="text-rarity-magic"
+        />
+        <ModList title="Implicit modifiers" mods={item.implicits} />
+        <ModList title="Explicit modifiers" mods={item.explicits} />
+        <TextList title="Unparsed lines" lines={item.unparsed} className="text-sm text-muted" />
+        {states.length > 0 && (
+          <div>
+            {states.map((state) => (
+              <p
+                key={state}
+                className={`font-semibold ${state === "Corrupted" ? "text-danger" : "text-muted"}`}
+              >
+                {state}
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+      <Corners />
+    </article>
   );
 }
