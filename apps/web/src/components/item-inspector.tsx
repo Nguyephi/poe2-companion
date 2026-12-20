@@ -1,15 +1,15 @@
 "use client";
 
-import { parseItem, type ParsedItem } from "@poe2/items";
-import { useRef, useState } from "react";
+import { itemFingerprint, parseItem, type ParsedItem } from "@poe2/items";
+import { useState } from "react";
 import { useHelperFeed } from "@/lib/use-helper-feed";
-import { useItemAlert } from "@/lib/use-item-alert";
 import { ItemBreakdown } from "./item-breakdown";
 
 const HISTORY = 10;
 
 interface Capture {
-  id: number;
+  /** From the item text. Identical-looking items share one, since the copy has no item id. */
+  fingerprint: string;
   item: ParsedItem;
 }
 
@@ -18,21 +18,21 @@ const itemName = (item: ParsedItem) => item.name ?? item.baseType ?? "Unnamed it
 export function ItemInspector() {
   const [captures, setCaptures] = useState<Capture[]>([]);
   /** The capture in the breakdown: the newest one, unless an earlier one was reopened. */
-  const [shownId, setShownId] = useState<number | null>(null);
-  const nextId = useRef(0);
-  const alerts = useItemAlert();
+  const [shownId, setShownId] = useState<string | null>(null);
 
   // Only updates what is on the page: it never takes focus or brings the tab forward.
   const connected = useHelperFeed((captured) => {
     const item = parseItem(captured);
     if (!item.itemClass) return;
-    const capture = { id: ++nextId.current, item };
-    setCaptures((previous) => [capture, ...previous].slice(0, HISTORY));
-    setShownId(capture.id);
-    alerts.alert(itemName(item));
+    const capture = { fingerprint: itemFingerprint(captured), item };
+    // An item captured again moves to the top instead of taking a second row.
+    setCaptures((previous) =>
+      [capture, ...previous.filter((p) => p.fingerprint !== capture.fingerprint)].slice(0, HISTORY),
+    );
+    setShownId(capture.fingerprint);
   });
 
-  const shown = captures.find((capture) => capture.id === shownId);
+  const shown = captures.find((capture) => capture.fingerprint === shownId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -44,14 +44,6 @@ export function ItemInspector() {
           />
           {connected ? "Helper connected" : "Helper not running. Start it from the tray"}
         </p>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={alerts.enabled}
-            onChange={(event) => alerts.setEnabled(event.target.checked)}
-          />
-          Alert me on new items
-        </label>
       </div>
 
       {shown ? (
@@ -66,12 +58,12 @@ export function ItemInspector() {
           <h3 className="mb-1 font-semibold">Recent items</h3>
           <ol className="flex flex-col gap-1">
             {captures.map((capture) => (
-              <li key={capture.id}>
+              <li key={capture.fingerprint}>
                 <button
                   type="button"
-                  aria-current={capture.id === shownId}
+                  aria-current={capture.fingerprint === shownId}
                   className="cursor-pointer text-left underline-offset-4 hover:underline aria-[current=true]:font-semibold"
-                  onClick={() => setShownId(capture.id)}
+                  onClick={() => setShownId(capture.fingerprint)}
                 >
                   {itemName(capture.item)}
                 </button>
