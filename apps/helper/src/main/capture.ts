@@ -9,6 +9,8 @@ export interface CaptureDeps {
   readText(): Promise<string>;
   /** Saves the clipboard and returns a function that puts it back, or null if it cannot be saved. */
   snapshot(): Promise<(() => Promise<void>) | null>;
+  /** Puts plain text on the clipboard. */
+  writeText(text: string): Promise<void>;
   /** Sends a single Ctrl+Alt+C. */
   sendCopy(): void;
   sleep(ms: number): Promise<void>;
@@ -32,8 +34,20 @@ export type CaptureResult =
  * Presses closer together than this are treated as the same press.
  */
 export const QUIET_MS = 1100;
-const COPY_TIMEOUT_MS = 500;
+/**
+ * How long to wait for the game's copy. Generous, because a copy that lands after we stop watching
+ * would stay on the user's clipboard.
+ */
+const COPY_TIMEOUT_MS = 2000;
 const POLL_MS = 20;
+
+/**
+ * Whether text has the shape of an in-game item copy in any client language: a "Key: value" first
+ * line and a "--------" section separator. Used to decide what to take off the clipboard, so it is
+ * looser than the parser, which only reads English item text.
+ */
+export const looksLikeGameCopy = (text: string) =>
+  /^[^\r\n]+: [^\r\n]+\r?\n/.test(text) && /\r?\n--------\r?\n/.test(text);
 
 export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
   let busy = false;
@@ -61,38 +75,63 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
       return "not-focused";
     }
 
+    /** New text with the shape of an item copy is the game's; anything else is the user's. */
+    const isGameCopy = (text: string) => text !== before && text !== "" && looksLikeGameCopy(text);
+
+    /** The item text the game copied. */
     let copied: string | null = null;
+    /** Something else that reached the clipboard during the wait: the user's own copy. */
+    let userCopy: string | null = null;
     try {
       deps.sendCopy();
       deps.log("copy sent");
 
       const deadline = deps.now() + COPY_TIMEOUT_MS;
-      let text = await deps.readText();
-      while ((text === before || text === "") && deps.now() < deadline) {
+      for (;;) {
+        const text = await deps.readText();
+        if (isGameCopy(text)) {
+          copied = text;
+          break;
+        }
+        // Plain text only: an image or files copied by the user read as "" and are not kept.
+        if (text !== before && text !== "") userCopy = text;
+        if (deps.now() >= deadline) break;
         await deps.sleep(POLL_MS);
-        text = await deps.readText();
       }
-      // Nothing was copied, so the clipboard is left alone.
-      if (text === before || text === "") {
-        deps.log("clipboard changed: no");
-        return "no-item";
-      }
-      copied = text;
-      deps.log("clipboard changed: yes");
 
-      const item = parseItem(text);
-      if (!item.itemClass) {
-        deps.log("copied text is not an item");
+      if (copied === null) {
+        deps.log(
+          userCopy === null
+            ? "clipboard changed: no"
+            : "copied text is not an item, so it is left on the clipboard",
+        );
         return "no-item";
       }
-      deps.log(`sent to ${deps.onItem(text, item)} browser tab(s)`);
+      deps.log("clipboard changed: yes");
+      const item = parseItem(copied);
+      if (!item.itemClass) {
+        deps.log("copied text is not an item the parser can read");
+        return "no-item";
+      }
+      deps.log(`sent to ${deps.onItem(copied, item)} browser tab(s)`);
       return "captured";
     } finally {
-      // Put the user's clipboard back, even after an error, but only over what the game copied:
-      // if the user copied something else in the meantime, that stays.
-      const current = await deps.readText();
-      const changed = current !== before && current !== "";
-      if (changed && (copied === null || current === copied)) await restore();
+      // Takes the game's copy off the clipboard, even after an error. Whatever the user copied
+      // since is kept: if it came before the game's copy, it is put back (as plain text) instead of
+      // the snapshot. If the clipboard cannot be read, it is restored anyway, which could undo a
+      // copy the user made in the moment after the game's.
+      let current: string | null = null;
+      try {
+        current = await deps.readText();
+      } catch {
+        deps.log("clipboard could not be read, so it is restored anyway");
+      }
+      const ours =
+        current === null || current === copied || (copied === null && isGameCopy(current));
+      if (ours) {
+        if (userCopy === null) await restore();
+        else await deps.writeText(userCopy);
+      }
     }
   }
 

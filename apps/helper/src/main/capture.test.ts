@@ -14,6 +14,9 @@ function setup({ focused = true, copied = ITEM as string | null, previous = "my 
     isGameFocused: vi.fn(async () => focused),
     readText: vi.fn(async () => clipboard),
     snapshot: vi.fn(async (): Promise<typeof restore | null> => restore),
+    writeText: vi.fn(async (text: string) => {
+      clipboard = text;
+    }),
     sendCopy: vi.fn(() => {
       if (copied !== null) clipboard = copied;
     }),
@@ -156,13 +159,130 @@ describe("createCapture", () => {
     expect(t.deps.onItem).not.toHaveBeenCalled();
   });
 
-  it("restores the clipboard but emits nothing for text that is not an item", async () => {
+  it("leaves text that is not an item alone, since it may be the user's own copy", async () => {
     const t = setup({ copied: "something else" });
 
     await expect(t.capture()).resolves.toBe("no-item");
 
-    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("something else");
     expect(t.deps.onItem).not.toHaveBeenCalled();
+  });
+
+  /** The game's copy lands `delay` ms after the keystroke; `during` runs on each wait. */
+  function slowGame(t: ReturnType<typeof setup>, delay: number, during?: (waited: number) => void) {
+    let waited = 0;
+    t.deps.sendCopy.mockImplementation(() => undefined);
+    t.deps.sleep.mockImplementation(async (ms: number) => {
+      t.advance(ms);
+      waited += ms;
+      during?.(waited);
+      if (waited >= delay && waited - ms < delay) t.setClipboard(ITEM);
+    });
+  }
+
+  it("captures and restores when the game copies slowly, never leaving the item text behind", async () => {
+    const t = setup();
+    slowGame(t, 1200);
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.deps.onItem).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("keeps what the user copied during the wait, even if the game's copy lands after it", async () => {
+    const t = setup();
+    slowGame(t, 300, (waited) => {
+      if (waited === 100) t.setClipboard("copied by the user");
+    });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("copied by the user");
+  });
+
+  it("keeps what the user copied during the wait when the game copies nothing", async () => {
+    const t = setup({ copied: null });
+    t.deps.sleep.mockImplementation(async (ms: number) => {
+      t.advance(ms);
+      t.setClipboard("copied by the user");
+    });
+
+    await expect(t.capture()).resolves.toBe("no-item");
+
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("copied by the user");
+  });
+
+  it("restores a game copy the parser cannot read, such as from a non-English client", async () => {
+    const french =
+      "Classe d'objet: Anneaux\nRareté: Rare\nBoucle d'essai\nAnneau de fer\n--------\nNiveau d'objet: 5";
+    const t = setup({ copied: french });
+
+    await expect(t.capture()).resolves.toBe("no-item");
+
+    expect(t.deps.onItem).not.toHaveBeenCalled();
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("restores a game copy that lands just after the wait ends", async () => {
+    const t = setup({ copied: null });
+    t.deps.log.mockImplementation((step) => {
+      if (step === "clipboard changed: no") t.setClipboard(ITEM);
+    });
+
+    await expect(t.capture()).resolves.toBe("no-item");
+
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("leaves an unchanged clipboard alone when a read fails during the wait", async () => {
+    const t = setup({ copied: null });
+    t.deps.sendCopy.mockImplementationOnce(() => {
+      t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
+    });
+
+    await expect(t.capture()).rejects.toThrow("clipboard busy");
+
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.deps.writeText).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("puts the user's copy back when the final read fails after they copied during the wait", async () => {
+    const t = setup();
+    slowGame(t, 300, (waited) => {
+      if (waited === 100) t.setClipboard("copied by the user");
+    });
+    t.deps.onItem.mockImplementationOnce(() => {
+      t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
+      return 1;
+    });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.deps.writeText).toHaveBeenCalledExactlyOnceWith("copied by the user");
+    expect(t.clipboard()).toBe("copied by the user");
+  });
+
+  it("still restores when the final clipboard read fails", async () => {
+    const t = setup();
+    t.deps.onItem.mockImplementationOnce(() => {
+      t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
+      return 1;
+    });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
   });
 
   it("sends only once while a held hotkey auto-repeats", async () => {

@@ -30,11 +30,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - **Helper also writes** (later): in-game `.build` file to `Documents\My Games\Path of Exile 2\BuildPlanner`, and a build-tuned `.filter` loot filter.
 
 ## Follow-up
-Low-severity desktop helper issues from the PR #8 review:
-- A slow game copy (over 500 ms) leaves the copied item text on the clipboard.
-- A clipboard change by the user during that wait is overwritten on restore.
-- A failed clipboard read at the end of a capture skips the restore.
-- If saving a new hotkey fails and the rollback fails too, no hotkey is registered and no message says so.
+- The four low-severity helper issues from the PR #8 review are fixed on `fix/helper-clipboard-safety` (open PR, not yet tested in game). The helper now waits up to 2 s for the game's copy, so a second press within 2 s of pressing over nothing is ignored.
 
 ## Next, in order
 1. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.

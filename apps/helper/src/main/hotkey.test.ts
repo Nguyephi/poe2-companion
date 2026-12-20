@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { registerOnlyHotkey } from "./hotkey";
+import { registerOnlyHotkey, restoreHotkey } from "./hotkey";
 
 function fakeShortcuts(refuse: string[] = []) {
   const registered = new Set<string>();
@@ -42,5 +42,30 @@ describe("registerOnlyHotkey", () => {
       /Alt\+Shift\+D is already used/,
     );
     expect(shortcuts.registered.size).toBe(0);
+  });
+});
+
+describe("restoreHotkey", () => {
+  it("puts the previous hotkey back quietly", () => {
+    const shortcuts = fakeShortcuts();
+    const notify = vi.fn();
+
+    expect(restoreHotkey(shortcuts, "Alt+Shift+D", () => undefined, notify)).toBe(true);
+
+    expect([...shortcuts.registered]).toEqual(["Alt+Shift+D"]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("tells the user when that fails too and no hotkey is left", () => {
+    const shortcuts = fakeShortcuts(["Alt+Shift+D"]);
+    const notify = vi.fn();
+
+    expect(restoreHotkey(shortcuts, "Alt+Shift+D", () => undefined, notify)).toBe(false);
+
+    expect(shortcuts.registered.size).toBe(0);
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      "No capture hotkey",
+      expect.stringMatching(/Alt\+Shift\+D could not be registered again.*no capture hotkey/),
+    );
   });
 });
