@@ -3,6 +3,7 @@
 import { parseItem, type ParsedItem } from "@poe2/items";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useHelperFeed } from "@/lib/use-helper-feed";
+import { useHelperPreference } from "@/lib/use-helper-preference";
 import { useItemAlert } from "@/lib/use-item-alert";
 import { ItemBreakdown } from "./item-breakdown";
 
@@ -32,8 +33,10 @@ export function ItemInspector() {
   const nextId = useRef(0);
   const inOverlay = useInOverlay();
   const alerts = useItemAlert();
+  const [helperOn, setHelperOn] = useHelperPreference();
+  const listening = inOverlay || helperOn;
 
-  const connected = useHelperFeed((captured) => {
+  const connected = useHelperFeed(helperOn, (captured) => {
     const item = parseItem(captured);
     if (!item.itemClass) return;
     const id = ++nextId.current;
@@ -59,13 +62,25 @@ export function ItemInspector() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p role="status" className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className={`size-2 rounded-full ${connected ? "bg-green-500" : "bg-zinc-400"}`}
-          />
-          {connected ? "Helper connected" : "Helper not running"}
-        </p>
+        {!inOverlay && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={helperOn}
+              onChange={(event) => setHelperOn(event.target.checked)}
+            />
+            Connect to the desktop helper
+          </label>
+        )}
+        {listening && (
+          <p role="status" className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className={`size-2 rounded-full ${connected ? "bg-green-500" : "bg-zinc-400"}`}
+            />
+            {connected ? "Helper connected" : "Helper not running"}
+          </p>
+        )}
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
