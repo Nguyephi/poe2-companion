@@ -8,6 +8,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 ## Stack
 - pnpm workspaces monorepo, Node >= 22
 - `apps/web`: Next.js 16, React 19, TypeScript, Tailwind 4
+- `apps/helper`: Windows desktop helper (Electron, TypeScript, electron-vite, uiohook-napi)
 - `packages/engine` (`@poe2/engine`): pure TypeScript calculation functions, tested with Vitest
 - `packages/items` (`@poe2/items`): pure TypeScript parser for copied item text
 - `packages/data` (`@poe2/data`): versioned game-data snapshot per patch (generated; raw dumps are git-ignored)
@@ -16,6 +17,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 ## Commands (run from the repo root)
 - Install: `pnpm install`
 - Dev server: `pnpm dev` (http://localhost:3000)
+- Desktop helper: `pnpm helper:dev` (needs the web app running)
 - Test: `pnpm test`
 - Lint: `pnpm lint`
 - Typecheck: `pnpm typecheck`
@@ -24,6 +26,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 
 ## Folder structure
 - `apps/web/src/app`: Next.js app router pages and API routes
+- `apps/helper/src`: `main/` (hotkeys, capture, windows), `preload/`, `renderer/` (settings window)
 - `packages/engine/src`: engine code; tests sit next to code as `*.test.ts`
 - `packages/items`: parser in `src/`, real item copies for tests in `fixtures/`
 - `packages/data/src`: data package entry point and generated JSON
