@@ -6,7 +6,7 @@ Implementation plan for POE2 Companion. Read with `docs/brief.md` and `CLAUDE.md
 
 | Finding | Effect on the plan |
 |---|---|
-| GGG is not accepting new OAuth app registrations | No "sign in and load my gear" yet. v1 gets equipped gear from pasted items or an imported PoB2 code / in-game `.build` file. GGG OAuth is a later milestone, applied for when registration reopens. |
+| GGG is not accepting new OAuth app registrations | No "sign in and load my gear" yet. v1 captures items and equipped gear with the desktop helper's hotkey (see below). Pasting and PoB2 code import stay as fallbacks. GGG OAuth is a later milestone, applied for when registration reopens. |
 | GGG characters API only returns the signed-in account's own characters; ladder is top 1,000 names only | Can't pull other players' gear from GGG. |
 | poe.ninja builds/character endpoints are internal and not for third-party use | No scraping poe.ninja builds. The build DB is seeded from shared PoB2 codes and `.build` files, plus our own engine-found builds. |
 | poe.ninja economy API is public and supported (currency, runes, essences, omens, uniques) | Prices come from here, through our own server route, with a descriptive User-Agent and caching. |
@@ -24,11 +24,26 @@ packages/data     fetch + validate + version game data per patch  ->  data/<patc
 packages/engine   pure TS: ModDB, stat-text parser, calcs (offence, defence), scoring, ratings
 packages/items    item-text parser (Ctrl+C / Ctrl+Alt+C), PoB2 code + .build import
 apps/web          Next.js UI + server routes (pricing proxy, prompt-to-tags, DB queries)
+apps/helper       Electron desktop helper: hotkey item capture, Client.txt reader, overlay window, writes .build and .filter files
 scripts/          offline jobs: ingest builds, re-score, optimizer (later)
 Supabase          builds, tags, ratings, user edits
 ```
 
 Engine rule: same inputs, same outputs. No network, clock, randomness or AI in `packages/engine`.
+
+### Desktop helper and game files
+PoE2 has no mod support, and modifying game files, reading game memory or automating play breaks GGG's terms and risks a ban. The helper only uses channels GGG allows: one action per keypress, the clipboard, the log file, and files the game is designed to read.
+
+Game to app:
+- **Hotkey capture:** the user hovers an item (inventory, stash, vendor or ground) and presses the hotkey. The helper sends one Ctrl+Alt+C to the game window, reads the clipboard (full mods, tiers, ranges), restores the previous clipboard, and sends the item to the app. Identified inventory items give the best result; unidentified items only get "worth identifying or not".
+- **Gear capture mode:** the user hovers each equipped item once and presses the hotkey; the helper files it by slot. Redo only after gear changes.
+- **`Client.txt`:** the helper tails the game log for zone changes, level-ups and deaths.
+
+App to game:
+- **`.build` export:** the app writes a build planner file to `Documents\My Games\Path of Exile 2\BuildPlanner`, so the game's own build planner shows the suggested passive nodes and skills in-game.
+- **Loot filter export:** the app writes a `.filter` file tuned to the current build to `Documents\My Games\Path of Exile 2`, so useful drops stand out on the ground.
+
+Helper to web app: the helper's overlay window loads the web app and passes items through a small preload API. The web app also works in a normal browser without the helper (paste fallback).
 
 ### Engine design
 - **Stat model:** a ModDB modelled on PoB2: every source (passive node, item mod, gem, config) becomes typed mods (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`) with tags and conditions.
@@ -58,7 +73,11 @@ Each task in `TODO.md` is sized for one session and one PR.
 
 **M3. Item parser and loot advisor.** Parse Ctrl+C and Ctrl+Alt+C text. Import equipped gear from a PoB2 code or pasted items. Compare a new item against the equipped slot with the engine. Verdict rules: equip, keep as crafting base, sell, salvage, disenchant. Potential estimate from open affixes and mod tiers. Prices from poe.ninja through a cached server route.
 
-**M4. Passive tree viewer.** Render the tree from the export (canvas, pan and zoom), allocate and deallocate nodes, highlight a node set, show live stats from the engine.
+**M3b. Desktop helper.** Electron tray app for Windows: global hotkey capture (inventory and ground items), gear capture mode, `Client.txt` reader, overlay window that loads the web app, settings for hotkey and game path. Packaged installer.
+
+**M3c. Loot filter generator.** Generate a `.filter` from the current build (bases, item classes, minimum tiers worth checking) and write it through the helper or offer it as a download.
+
+**M4. Passive tree viewer.** Render the tree from the export (canvas, pan and zoom), allocate and deallocate nodes, highlight a node set, show live stats from the engine. Export the build as an in-game `.build` file.
 
 **M5. Build database.** Supabase schema and migrations. Ingest PoB2 codes and `.build` files, re-score with the engine, auto-tag, store ratings. Seed with a curated starter set.
 
@@ -73,13 +92,14 @@ Later: clipboard helper for one-key item capture, Claude connector (MCP) like Sa
 ## Order and parallel work
 
 ```
-M0 ──┬─> M1 ──> M2 ──┬─> M3 (advisor logic)
+M0 ──┬─> M1 ──> M2 ──┬─> M3 (advisor logic) ──> M3c (loot filter)
      │               ├─> M4 ──> M5 ──> M6 ──> M7
-     └─> M3a (item text parser, no engine needed)
+     ├─> M3a (item text parser, no engine needed)
+     └─> M3b (desktop helper, no engine needed)
 ```
 
 Safe to run in parallel (separate branches and worktrees, no shared files):
-- After M0: **M1 data pipeline** and **M3a item-text parser**.
+- After M0: **M1 data pipeline**, **M3a item-text parser**, **M3b desktop helper**.
 - After M2's types are merged: **M3 advisor**, **M4 tree viewer**, **M5 DB schema**.
 
 Not parallel: the engine core (M2). One design, reviewed on the Opus tier.
@@ -94,6 +114,7 @@ Not parallel: the engine core (M2). One design, reviewed on the Opus tier.
 | Item text format differs from assumptions | Build the parser from real samples copied in game; keep samples as test fixtures. |
 | Proven-build supply is thin without poe.ninja | Curate shared PoB2 codes, let users submit codes, add engine-found builds. |
 | Patch day breaks everything | `pnpm data:update` plus re-score job; ratings tied to `data_version`. |
+| Helper crosses GGG's rules | One game action per keypress, clipboard and log only, no memory reading, no automation, no game file edits. Document the rule in CLAUDE.md and review helper PRs on the Opus tier. |
 | Licensing | MIT notices for PoB2 and Exiled Exchange 2 code; data credited to GGG; non-affiliation notice; review GGG developer terms before public launch. |
 
 ## Inputs needed from the user

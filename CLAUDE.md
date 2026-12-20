@@ -53,7 +53,10 @@ How to merge: `gh pr merge <number> --squash --delete-branch`, then `git switch 
 ## Domain notes
 - GGG's PoE2 API is limited: characters (with equipped items), profile, leagues, ladder (top 1,000), currency exchange. There are no PoE2 stash endpoints.
 - The only official data export is the passive and atlas trees. Stats, mods, gems, and monsters come from datamined exports.
-- Proven builds are sourced from character data (official ladder API, poe.ninja), not copied from third-party guides. Every build is re-scored by our own engine.
+- Proven builds are seeded from shared PoB2 codes and in-game `.build` files, plus engine-found builds. Do not use poe.ninja's builds/character endpoints (internal, not for third-party use); its economy API is fine. Do not copy third-party guide content. Every build is re-scored by our own engine.
+- Plan and task list: `docs/roadmap.md` and `TODO.md`.
+- Desktop helper (`apps/helper`) rule: one game action per keypress, clipboard and `Client.txt` only, plus writing `.build` and `.filter` files the game is designed to read. Never read game memory, inject, automate play, or modify game files.
+- GGG OAuth registration is currently closed; do not build features that depend on it yet.
 - Respect GGG's API policies and rate limits. Identify the app with a proper User-Agent.
 - Next.js 16 has breaking changes from older versions. Check `node_modules/next/dist/docs/` before writing Next.js code (see `apps/web/AGENTS.md`).
 
