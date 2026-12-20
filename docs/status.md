@@ -9,6 +9,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Done and merged: overlay removal and a simpler `/item` (PR #8, commit `7d837a0`), tested in game on 2026-12-20. There is no overlay, one configurable hotkey (then Alt+Shift+D, now Ctrl+D by default), and `/item` auto-connects to the helper.
 - Done and merged: UI shell (PRs #13-#15): theme, header, Home, Loot appraisal at `/loot` (`/item` redirects), Desktop helper section in Settings (`/helper` redirects), "coming soon" pages, one shared helper connection, last 10 items kept for the tab, in-game look from our own CSS. The Build view/editor page is still to come.
 - Done and merged: PoB2 build code import (PR #16, `[feat/pob-import]`).
+- Done: My character card on Home (PR #17, `[feat/character-home]`) and comparison on the Loot appraisal (`[feat/appraisal-compare]`).
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
@@ -51,7 +52,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
 
 ## Next, in order
-1. `[feat/character-home]`: Home imports a PoB2 code and shows the equipped gear. Then `[feat/appraisal-compare]`.
+1. Next to be chosen: the data pipeline (M1) is what fills in item class, base stats and tiers.
 2. PoB2 sync + Equipped Gear panel (`/character`).
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Data pipeline (M1), can run in parallel in a git worktree.

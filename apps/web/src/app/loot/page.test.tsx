@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HelperProvider } from "@/components/helper-provider";
+import { Providers } from "@/test/providers";
 import { FakeSocket, open, sendItem } from "@/test/fake-helper";
 import LootPage from "./page";
 
@@ -26,7 +26,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("Loot appraisal", () => {
   it("has no paste box or connect checkbox", () => {
-    render(<LootPage />, { wrapper: HelperProvider });
+    render(<LootPage />, { wrapper: Providers });
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
@@ -35,14 +35,14 @@ describe("Loot appraisal", () => {
   });
 
   it("says how to capture an item before the first one arrives", () => {
-    render(<LootPage />, { wrapper: HelperProvider });
+    render(<LootPage />, { wrapper: Providers });
 
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByText(/Ctrl\+D by default/)).toBeInTheDocument();
   });
 
   it("shows a breakdown of a captured item, including lines it could not read", () => {
-    render(<LootPage />, { wrapper: HelperProvider });
+    render(<LootPage />, { wrapper: Providers });
     open();
 
     sendItem(item);
@@ -63,7 +63,7 @@ describe("Loot appraisal rarity colours", () => {
   it.each(["Normal", "Magic", "Rare", "Unique"])(
     "colours a %s item's name in the breakdown and the Recent items list",
     (rarity) => {
-      render(<LootPage />, { wrapper: HelperProvider });
+      render(<LootPage />, { wrapper: Providers });
       open();
 
       sendItem(`Item Class: Rings\nRarity: ${rarity}\nTest Loop\nIron Ring`);
@@ -78,7 +78,7 @@ describe("Loot appraisal rarity colours", () => {
   );
 
   it("lets a slot grow so that a long item name is not clipped", () => {
-    render(<LootPage />, { wrapper: HelperProvider });
+    render(<LootPage />, { wrapper: Providers });
     open();
 
     sendItem("Item Class: Rings\nRarity: Magic\nGlinting Iron Ring of the Mongoose");
@@ -89,7 +89,7 @@ describe("Loot appraisal rarity colours", () => {
   });
 
   it("leaves other rarities in the normal text colour", () => {
-    render(<LootPage />, { wrapper: HelperProvider });
+    render(<LootPage />, { wrapper: Providers });
     open();
 
     sendItem("Item Class: Stackable Currency\nRarity: Currency\nExalted Orb");

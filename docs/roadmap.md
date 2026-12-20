@@ -88,8 +88,8 @@ Each task in `TODO.md` is sized for one session and one PR.
 **Character on Home and item comparison (planned).**
 
 1. `[feat/pob-import]` (done): reads a PoB2 build code into tree, items and skills.
-2. `[feat/character-home]` (next): Home shows your equipped gear and build from that import.
-3. `[feat/appraisal-compare]`: the Loot appraisal shows an incoming item beside the equipped item in the same slot, with stat differences read from the two items' text.
+2. `[feat/character-home]` (done): Home shows your equipped gear and build from that import.
+3. `[feat/appraisal-compare]` (done): the Loot appraisal shows an incoming item beside the equipped item in the same slot, with stat differences read from the two items' text.
 4. Later: engine-backed verdicts (equip, keep as base, sell, salvage), which need the engine slices and are the M3 verdict rules.
 
 A `.build` file holds no rare item mods, so gear comparison needs a PoB2 code or saved PoB2 file.

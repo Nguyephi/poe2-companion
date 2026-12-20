@@ -2,9 +2,9 @@
 
 import { itemName } from "@/lib/item-name";
 import { rarityClass } from "@/lib/rarity";
+import { Appraisal } from "./appraisal";
 import { useHelper } from "./helper-provider";
 import { HelperStatus } from "./helper-status";
-import { ItemBreakdown } from "./item-breakdown";
 
 export function ItemInspector() {
   const { connected, captures, shown, show } = useHelper();
@@ -16,7 +16,7 @@ export function ItemInspector() {
       </div>
 
       {shown ? (
-        <ItemBreakdown key={shown.fingerprint} item={shown.item} />
+        <Appraisal key={shown.fingerprint} item={shown.item} />
       ) : (
         <p className="text-muted">
           No item yet. Hover an item in game and press the helper hotkey (Ctrl+D by default).
