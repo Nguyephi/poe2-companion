@@ -22,16 +22,14 @@ function itemText(data: unknown): string | null {
 
 /**
  * Calls `onItem` for each item the desktop helper captures, and reports whether it is reachable.
- * The items come over a WebSocket to this computer, opened only while `enabled` and retried with
- * growing gaps until the helper answers.
+ * The items come over a WebSocket to this computer (127.0.0.1 only), opened when the page loads
+ * and retried quietly with growing gaps until the helper answers.
  */
-export function useHelperFeed(enabled: boolean, onItem: (text: string) => void): boolean {
+export function useHelperFeed(onItem: (text: string) => void): boolean {
   const [connected, setConnected] = useState(false);
   const receive = useEffectEvent(onItem);
 
   useEffect(() => {
-    if (!enabled) return;
-
     let socket: WebSocket;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let wait = RETRY_MS;
@@ -62,7 +60,7 @@ export function useHelperFeed(enabled: boolean, onItem: (text: string) => void):
       socket.close();
       setConnected(false);
     };
-  }, [enabled]);
+  }, []);
 
   return connected;
 }

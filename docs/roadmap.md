@@ -6,7 +6,7 @@ Implementation plan for POE2 Companion. Read with `docs/brief.md` and `CLAUDE.md
 
 | Finding | Effect on the plan |
 |---|---|
-| GGG is not accepting new OAuth app registrations | No "sign in and load my gear" yet. v1 captures items and equipped gear with the desktop helper's hotkey (see below). Pasting and PoB2 code import stay as fallbacks. GGG OAuth is a later milestone, applied for when registration reopens. |
+| GGG is not accepting new OAuth app registrations | No "sign in and load my gear" yet. v1 captures items and equipped gear with the desktop helper's hotkey (see below). PoB2 code import stays as a fallback. GGG OAuth is a later milestone, applied for when registration reopens. |
 | GGG characters API only returns the signed-in account's own characters; ladder is top 1,000 names only | Can't pull other players' gear from GGG. |
 | poe.ninja builds/character endpoints are internal and not for third-party use | No scraping poe.ninja builds. The build DB is seeded from shared PoB2 codes and `.build` files, plus our own engine-found builds. |
 | poe.ninja economy API is public and supported (currency, runes, essences, omens, uniques) | Prices come from here, through our own server route, with a descriptive User-Agent and caching. |
@@ -43,7 +43,7 @@ App to game:
 - **`.build` export:** the app writes a build planner file to `Documents\My Games\Path of Exile 2\BuildPlanner`, so the game's own build planner shows the suggested passive nodes and skills in-game.
 - **Loot filter export:** the app writes a `.filter` file tuned to the current build to `Documents\My Games\Path of Exile 2`, so useful drops stand out on the ground.
 
-Helper to web app: captured items go over a local WebSocket to the page open in the browser (no overlay). The web app also works in a normal browser without the helper (paste fallback).
+Helper to web app: captured items go over a local WebSocket to the page open in the browser (no overlay). The page connects on load with no user action and retries quietly while the helper is not running. There is no paste box: items come in through the helper.
 
 ### Engine design
 - **Stat model:** a ModDB modelled on PoB2: every source (passive node, item mod, gem, config) becomes typed mods (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`) with tags and conditions.
@@ -71,7 +71,7 @@ Each task in `TODO.md` is sized for one session and one PR.
 
 **M2. Engine core.** ModDB, stat-text parser, modifier math, a first offence and defence slice, golden tests against PoB2 for 3 starter builds.
 
-**M3. Item parser and loot advisor.** Parse Ctrl+C and Ctrl+Alt+C text. Import equipped gear from a PoB2 code or pasted items. Compare a new item against the equipped slot with the engine. Verdict rules: equip, keep as crafting base, sell, salvage, disenchant. Potential estimate from open affixes and mod tiers. Prices from poe.ninja through a cached server route.
+**M3. Item parser and loot advisor.** Parse Ctrl+C and Ctrl+Alt+C text. Import equipped gear from a PoB2 code or helper gear capture. Compare a new item against the equipped slot with the engine. Verdict rules: equip, keep as crafting base, sell, salvage, disenchant. Potential estimate from open affixes and mod tiers. Prices from poe.ninja through a cached server route.
 
 **M3b. Desktop helper.** Electron tray app for Windows: global hotkey capture (inventory and ground items), gear capture mode, `Client.txt` reader, captured items sent to the open browser tab, settings for hotkey and game path. Packaged installer.
 
@@ -108,7 +108,7 @@ Not parallel: the engine core (M2). One design, reviewed on the Opus tier.
 
 | Risk | Mitigation |
 |---|---|
-| GGG OAuth stays closed | v1 works without it (paste/import). Apply as soon as it reopens. |
+| GGG OAuth stays closed | v1 works without it (helper capture, PoB2 import). Apply as soon as it reopens. |
 | Engine numbers drift from the game | Golden tests against PoB2; label results "estimated"; version everything by patch. |
 | RePoE format changes or lags a patch | Pin versions, validate with zod, keep PoB2 data and later our own extraction (pathofexile-dat) as fallbacks. |
 | Item text format differs from assumptions | Build the parser from real samples copied in game; keep samples as test fixtures. |

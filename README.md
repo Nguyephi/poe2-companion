@@ -13,9 +13,10 @@ pnpm test       # engine unit tests
 pnpm dev          # the web app, in one terminal
 pnpm helper:dev   # the helper, in another
 ```
-The first run downloads Electron. Open http://localhost:3000/item and tick **Connect to the desktop
-helper**. With Path of Exile 2 focused, hover an item and press **Alt+Shift+D**: the item's text
-and breakdown appear on the page, without bringing the browser forward. The helper sends one
+The first run downloads Electron. Open http://localhost:3000/item: it connects to the helper on its
+own and shows "Helper connected". With Path of Exile 2 focused, hover an item and press
+**Alt+Shift+D**: the item's breakdown replaces the one on the page, without a reload and without
+bringing the browser forward. The helper sends one
 Ctrl+Alt+C per press, only when the game is focused, and puts your clipboard back. Each step is
 logged in the helper's terminal.
 

@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeSocket, open, sendItem } from "@/test/fake-helper";
 import ItemPage from "./page";
 
 const item = `Item Class: Daggers
@@ -14,12 +15,35 @@ Item Level: 8
 --------
 Mystery line`;
 
-describe("Item page", () => {
-  it("shows a breakdown of the pasted item, including lines it could not read", () => {
-    render(<ItemPage />);
-    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+beforeEach(() => {
+  FakeSocket.instances = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+});
 
-    fireEvent.change(screen.getByLabelText("Item text"), { target: { value: item } });
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Item page", () => {
+  it("has no paste box or connect checkbox", () => {
+    render(<ItemPage />);
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: /connect to the desktop helper/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says how to capture an item before the first one arrives", () => {
+    render(<ItemPage />);
+
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(screen.getByText(/Alt\+Shift\+D by default/)).toBeInTheDocument();
+  });
+
+  it("shows a breakdown of a captured item, including lines it could not read", () => {
+    render(<ItemPage />);
+    open();
+
+    sendItem(item);
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Carrion Stinger");
     expect(screen.getByText("Crone Knife")).toBeInTheDocument();
@@ -28,13 +52,7 @@ describe("Item page", () => {
     expect(screen.getByRole("region", { name: "Unparsed lines" })).toHaveTextContent(
       "Mystery line",
     );
-  });
-
-  it("says so when the text is not an item", () => {
-    render(<ItemPage />);
-
-    fireEvent.change(screen.getByLabelText("Item text"), { target: { value: "hello" } });
-
-    expect(screen.getByRole("alert")).toHaveTextContent("does not look like an item");
+    // The raw text is not shown.
+    expect(screen.queryByText(/Item Class: Daggers/)).not.toBeInTheDocument();
   });
 });

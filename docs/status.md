@@ -6,16 +6,17 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Phases 0-5 done: plan, repo (private, GitHub), CLAUDE.md, roadmap, lint/format, tests, CI.
 - Done and merged: item parser (`packages/items`, PR #6), legal footer (PR #5).
 - Done and merged: desktop helper (PR #7). That version still has an optional overlay and Alt+D.
-- In progress: **overlay removal and the Alt+Shift+D hotkey** (`fix/helper-remove-overlay`, open PR). Not merged. Not yet tested in game.
+- In progress: **overlay removal, the Alt+Shift+D hotkey, and a simpler `/item`** (`fix/helper-remove-overlay`, PR #8). `/item` has no paste box or connect checkbox; it auto-connects. Not merged. Not yet tested in game.
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
 ## Desktop helper, intended behaviour
 - One hotkey: **Alt+Shift+D** (configurable). Hover an item in game (inventory, stash, vendor, ground), press it.
 - The helper sends exactly one Ctrl+Alt+C to the game, reads the clipboard, restores the user's clipboard, parses the item, and pushes it over a local WebSocket (127.0.0.1 only, origin-checked).
-- The browser tab already open at `/item` updates in place: captured text goes into the paste box and the breakdown shows below. No reload, no focus change.
+- The browser tab already open at `/item` updates in place: the captured item's breakdown replaces the shown one, and it joins a "Recent items" list (last 10). No reload, no focus change. No paste box.
 - **No overlay window, ever.** The user explicitly does not want any window popping up over the game. The only helper window is settings, opened from the tray.
-- User must tick "Connect to the desktop helper" on `/item` once.
+- `/item` connects to the helper on load with no user action (127.0.0.1 only), retries quietly with backoff (3 s doubling to 30 s), and shows "Helper connected" or "Helper not running. Start it from the tray".
+- Old settings files with the former default Alt+D are moved to Alt+Shift+D on load. No other hotkey exists.
 - Each capture logs its steps to the helper terminal for debugging.
 - Testing tip: quit the old helper from the tray (and end leftover Electron processes) before restarting `pnpm helper:dev`.
 
@@ -29,7 +30,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - **Helper also writes** (later): in-game `.build` file to `Documents\My Games\Path of Exile 2\BuildPlanner`, and a build-tuned `.filter` loot filter.
 
 ## Next, in order
-1. Test the overlay-removal PR in game, review it on the Opus tier (or the `reviewer` subagent), merge.
+1. Test PR #8 in game (hover, Alt+Shift+D, `/item` updates), review it on the Opus tier (or the `reviewer` subagent), merge.
 2. Model routing: `.claude/agents/reviewer.md` and `engine-architect.md` (Opus), Models section in CLAUDE.md. Optional global copy in `~/.claude/`.
 3. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.
 4. PoB2 sync + Equipped Gear panel (`/character`).
