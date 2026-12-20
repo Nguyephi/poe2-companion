@@ -1,7 +1,15 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { createCapture, type CaptureDeps } from "./capture";
 
 const ITEM = "Item Class: Rings\nRarity: Rare\nTest Loop\nIron Ring\n--------\nItem Level: 5";
+
+/** A real item copy, with the CRLF line endings of the Windows clipboard. */
+const realCopy = (name: string) =>
+  readFileSync(
+    new URL(`../../../../packages/items/fixtures/${name}-ctrl-alt-c.txt`, import.meta.url),
+    "utf8",
+  ).replace(/\r?\n/g, "\r\n");
 
 /** A fake game and clipboard. `copied` is what the game puts on the clipboard when asked. */
 function setup({ focused = true, copied = ITEM as string | null, previous = "my notes" } = {}) {
@@ -65,6 +73,22 @@ describe("createCapture", () => {
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
     expect(t.deps.onItem).toHaveBeenCalledTimes(1);
     expect(t.clipboard()).toBe(ITEM);
+  });
+
+  it("loads a real Windows item copy that is already on the clipboard and leaves it there", async () => {
+    const item = realCopy("rare-helmet-pain-veil");
+    const t = setup({ previous: item, copied: item });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.deps.onItem).toHaveBeenCalledExactlyOnceWith(
+      item,
+      expect.objectContaining({ name: "Pain Veil" }),
+    );
+    // Restored from the snapshot, so formats other than plain text come back too.
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe(item);
   });
 
   it("does nothing when the game is not focused", async () => {
@@ -388,6 +412,52 @@ describe("createCapture", () => {
     }
 
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(5);
+  });
+
+  it("passes on each item in order for quick presses over different items", async () => {
+    const t = setup();
+    const items = [
+      "rare-helmet-pain-veil",
+      "rare-dagger-carrion-stinger",
+      "rare-dagger-victory-impaler",
+    ].map(realCopy);
+
+    for (const [index, item] of items.entries()) {
+      t.deps.sendCopy.mockImplementationOnce(() => t.setClipboard(item));
+      t.advance(300);
+      await expect(t.capture()).resolves.toBe("captured");
+      expect(t.deps.sendCopy).toHaveBeenCalledTimes(index + 1);
+      expect(t.deps.onItem).toHaveBeenCalledTimes(index + 1);
+      expect(t.deps.onItem).toHaveBeenLastCalledWith(item, expect.anything());
+    }
+
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("passes on the first item, then the second, when pressed again during a capture", async () => {
+    const t = setup();
+    const first = realCopy("rare-helmet-pain-veil");
+    const second = realCopy("rare-dagger-carrion-stinger");
+    t.deps.sendCopy
+      .mockImplementationOnce(() => t.setClipboard(first))
+      .mockImplementationOnce(() => t.setClipboard(second));
+    let release: ((focused: boolean) => void) | undefined;
+    t.deps.isGameFocused.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (release = resolve)),
+    );
+
+    const capture = t.capture();
+    t.advance(300);
+    await expect(t.capture()).resolves.toBe("queued");
+    release?.(true);
+    await capture;
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(2);
+    expect(t.deps.onItem.mock.calls).toEqual([
+      [first, expect.anything()],
+      [second, expect.anything()],
+    ]);
+    expect(t.clipboard()).toBe("my notes");
   });
 
   it("does not lock the key out after a press over nothing", async () => {

@@ -30,7 +30,14 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - **Helper also writes** (later): in-game `.build` file to `Documents\My Games\Path of Exile 2\BuildPlanner`, and a build-tuned `.filter` loot filter.
 
 ## Follow-up
-- On `fix/helper-clipboard-safety` (PR #10, open, not yet tested in game):
+- Holding Ctrl and tapping D does not re-fire after the first capture, because the copy keystroke releases Ctrl. Consider a no-modifier default such as F8.
+- Low-severity clipboard issues from the final PR #10 review (not fixed):
+  - If restoring the clipboard fails and the text-only fallback fails too, the helper's marker text is left on the clipboard.
+  - If a full restore fails while the clipboard held an image or files, the fallback empties it.
+  - Something copied while the clipboard is being saved gets replaced by the older contents.
+  - If writing back the user's own copy fails, the item text is left on the clipboard.
+- No-repeat hotkey (MOD_NOREPEAT) would fix held-key double fire and allow F8 as a default.
+- Merged in PR #10 (commit `4e63da0`, tested in game on 2026-12-20: Ctrl+D default, an item already on the clipboard loads, quick presses over several items all update `/item`):
   - The four low-severity helper issues from the PR #8 review are fixed.
   - Hotkey latency: events closer than 280 ms count as one held key, and deliberate presses further apart always capture. A press during a capture runs right after it (the wait is not cut short, so a slow game copy is still cleaned up). There is one focus check (run alongside the clipboard save), the clipboard is polled every 5 ms for the first 250 ms, and every capture log line shows `[+N ms]` since the press.
   - An item whose text is already on the clipboard is captured. When the clipboard holds item text, the helper writes a marker first, and any other text is the change. Other clipboards are left untouched unless something new arrives.
@@ -40,7 +47,6 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - How long the game's copy takes.
   - **Open decision:** a held hotkey can still fire twice. Electron registers it without Windows' no-repeat flag, and a timing rule alone cannot tell a deliberate press from the first auto-repeat when the Windows repeat delay is long, for example the 500 ms default. With modifier hotkeys, the helper's own Shift, Alt and Ctrl key-ups should stop the repeats from matching (suspected, unverified).
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
-  - Whether a second D tap with Ctrl still held works. The copy keystroke releases Ctrl, so Windows may need Ctrl pressed again before the hotkey matches, and the D may reach the game instead.
 
 ## Next, in order
 1. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.
