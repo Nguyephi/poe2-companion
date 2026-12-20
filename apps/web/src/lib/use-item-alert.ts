@@ -26,7 +26,15 @@ export function useItemAlert() {
     flashing.current = null;
   }
 
-  useEffect(() => stopFlashing, []);
+  // Leaving the page stops the flashing and releases the audio device.
+  useEffect(
+    () => () => {
+      stopFlashing();
+      audio.current?.close().catch(() => undefined);
+      audio.current = null;
+    },
+    [],
+  );
 
   return {
     enabled,

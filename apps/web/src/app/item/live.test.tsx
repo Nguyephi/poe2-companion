@@ -202,6 +202,22 @@ describe("Item page live updates", () => {
     expect(document.title).toBe("Item parser");
   });
 
+  it("closes the alert sound when the page is left", () => {
+    const close = vi.fn(async () => undefined);
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        close = close;
+      },
+    );
+    const { unmount } = render(<ItemPage />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Alert me on new items" }));
+
+    unmount();
+
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the paste box working", () => {
     render(<ItemPage />);
 
