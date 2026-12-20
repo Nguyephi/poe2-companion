@@ -191,9 +191,9 @@ describe("createCapture", () => {
     await t.capture();
 
     expect(atCopy).toMatch(/^POE2 Companion is copying an item/);
-    expect(t.deps.snapshot.mock.invocationCallOrder[0]).toBeLessThan(
-      t.deps.writeText.mock.invocationCallOrder[0]!,
-    );
+    const [saved] = t.deps.snapshot.mock.invocationCallOrder;
+    const [marked] = t.deps.writeText.mock.invocationCallOrder;
+    expect(saved).toBeLessThan(marked ?? 0);
     expect(t.clipboard()).toBe("my notes");
   });
 
