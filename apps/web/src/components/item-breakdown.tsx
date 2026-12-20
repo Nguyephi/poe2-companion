@@ -15,7 +15,7 @@ const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 const GLYPH = { better: "▲", worse: "▼", neutral: "◆" } as const;
 const SAYS = { better: "better", worse: "worse", neutral: "different" } as const;
 
-/** What swapping to the other item does to this line, in words, a glyph and the numbers. */
+/** This line against the other item's, in words, a glyph and the numbers. */
 function Gap({ mark }: { mark: Mark }) {
   const several = mark.deltas.length > 1;
   const gap = (several ? mark.deltas : mark.deltas.filter(Boolean)).map(signed).join(", ");

@@ -160,8 +160,8 @@ export function annotate(item: ParsedItem, other: ParsedItem): Annotation {
     const found = mark([round(Number(mine) - Number(theirs))], 1);
     if (found) marks.set(name, found);
   }
-  // Their modifiers are hidden, not absent, so there is nothing to read against.
-  if (other.unidentified) return { marks };
+  // An unidentified item's modifiers are hidden, not absent, so there is nothing to read against.
+  if (item.unidentified || other.unidentified) return { marks };
 
   const own = stats(item);
   const theirs = stats(other);

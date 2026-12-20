@@ -238,9 +238,9 @@ describe("annotate: one item's lines against the other's, from its own side", ()
     expect(marks.get(statKey("+30 to Accuracy Rating"))).toEqual({ tone: "neutral", deltas: [] });
   });
 
-  it("gives no modifier marks against, or for, an unidentified item", () => {
+  it("gives no modifier marks against, or for, an unidentified item, even one with an implicit", () => {
     const hidden = parseItem(
-      "Item Class: Helmets\nRarity: Rare\nGuarded Helm\n--------\nArmour: 62\n--------\nItem Level: 22\n--------\nUnidentified",
+      "Item Class: Helmets\nRarity: Rare\nGuarded Helm\n--------\nArmour: 62\n--------\nItem Level: 22\n--------\n{ Implicit Modifier }\n+10 to maximum Life (implicit)\n--------\nUnidentified",
     );
 
     expect([...annotate(equipped("Helmet"), hidden).marks.keys()]).toEqual(["Armour"]);
