@@ -8,8 +8,8 @@ interface Keyboard {
 type Keys = Record<"C" | "Ctrl" | "Alt" | "Shift" | "ShiftRight", number>;
 
 /**
- * Sends a single Ctrl+Alt+C. Shift is released first: the player is usually still holding it from
- * the hotkey, and the game does not copy on Ctrl+Alt+Shift+C.
+ * Sends a single Ctrl+Alt+C. Shift is released first: the player may still be holding it from a
+ * hotkey that uses it, and the game does not copy on Ctrl+Alt+Shift+C.
  */
 export function sendCopyKeystroke(keyboard: Keyboard, keys: Keys): void {
   keyboard.keyToggle(keys.Shift, "up");

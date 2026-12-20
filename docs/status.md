@@ -6,17 +6,17 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Phases 0-5 done: plan, repo (private, GitHub), CLAUDE.md, roadmap, lint/format, tests, CI.
 - Done and merged: item parser (`packages/items`, PR #6), legal footer (PR #5).
 - Done and merged: desktop helper (PR #7).
-- Done and merged: overlay removal and a simpler `/item` (PR #8, commit `7d837a0`), tested in game on 2026-12-20. There is no overlay, Alt+Shift+D (configurable) is the only hotkey, and `/item` auto-connects to the helper.
+- Done and merged: overlay removal and a simpler `/item` (PR #8, commit `7d837a0`), tested in game on 2026-12-20. There is no overlay, one configurable hotkey (then Alt+Shift+D, now Ctrl+D by default), and `/item` auto-connects to the helper.
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
 ## Desktop helper, intended behaviour
-- One hotkey: **Alt+Shift+D** (configurable). Hover an item in game (inventory, stash, vendor, ground), press it.
+- One hotkey: **Ctrl+D** by default (configurable). Saved settings keep whatever hotkey they hold. Hover an item in game (inventory, stash, vendor, ground), press it.
 - The helper sends exactly one Ctrl+Alt+C to the game, reads the clipboard, restores the user's clipboard, parses the item, and pushes it over a local WebSocket (127.0.0.1 only, origin-checked).
 - The browser tab already open at `/item` updates in place: the captured item's breakdown replaces the shown one, and it joins a "Recent items" list (last 10). No reload, no focus change. No paste box.
 - **No overlay window, ever.** The user explicitly does not want any window popping up over the game. The only helper window is settings, opened from the tray.
 - `/item` connects to the helper on load with no user action (127.0.0.1 only), retries quietly with backoff (3 s doubling to 30 s), and shows "Helper connected" or "Helper not running. Start it from the tray".
-- Old settings files with the former default Alt+D are moved to Alt+Shift+D on load. No other hotkey exists.
+- Unversioned settings files with the very first default, Alt+D, move to the current default on load. No other hotkey exists.
 - Each capture logs its steps to the helper terminal for debugging.
 - Testing tip: quit the old helper from the tray (and end leftover Electron processes) before restarting `pnpm helper:dev`.
 
@@ -33,11 +33,14 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - On `fix/helper-clipboard-safety` (PR #10, open, not yet tested in game):
   - The four low-severity helper issues from the PR #8 review are fixed.
   - Hotkey latency: events closer than 280 ms count as one held key, and deliberate presses further apart always capture. A press during a capture runs right after it (the wait is not cut short, so a slow game copy is still cleaned up). There is one focus check (run alongside the clipboard save), the clipboard is polled every 5 ms for the first 250 ms, and every capture log line shows `[+N ms]` since the press.
+  - An item whose text is already on the clipboard is captured. When the clipboard holds item text, the helper writes a marker first, and any other text is the change. Other clipboards are left untouched unless something new arrives.
+  - Default hotkey is Ctrl+D. It is registered system-wide while the helper runs, so browsers (bookmark) and editors lose Ctrl+D even when the game is not focused.
   - `/item` has no beep or alert checkbox. Recent items are de-duplicated by `itemFingerprint` (from `@poe2/items`).
 - To check in game, with the new timing logs:
   - How long the game's copy takes.
   - **Open decision:** a held hotkey can still fire twice. Electron registers it without Windows' no-repeat flag, and a timing rule alone cannot tell a deliberate press from the first auto-repeat when the Windows repeat delay is long, for example the 500 ms default. With modifier hotkeys, the helper's own Shift, Alt and Ctrl key-ups should stop the repeats from matching (suspected, unverified).
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
+  - Whether a second D tap with Ctrl still held works. The copy keystroke releases Ctrl, so Windows may need Ctrl pressed again before the hotkey matches, and the D may reach the game instead.
 
 ## Next, in order
 1. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.

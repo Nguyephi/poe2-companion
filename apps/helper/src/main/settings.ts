@@ -8,7 +8,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  hotkey: "Alt+Shift+D",
+  hotkey: "Ctrl+D",
   appUrl: "http://localhost:3000",
   port: 47321,
 };
@@ -58,8 +58,7 @@ function appOrigin(appUrl: string): string | null {
 /** Returns a message for the user, or null if the settings are fine. */
 export function validateSettings({ hotkey, appUrl, port }: Settings): string | null {
   const normalised = normaliseHotkey(hotkey);
-  if (!normalised)
-    return "Use a modifier plus a letter or number (such as Alt+Shift+D), or an F key.";
+  if (!normalised) return "Use a modifier plus a letter or number (such as Ctrl+D), or an F key.";
   // Ctrl+Alt+C is what the helper sends to the game, so it would trigger itself. Shift is released
   // before sending, so Ctrl+Alt+Shift+C would too.
   if (normalised === "alt+ctrl+c" || normalised === "alt+ctrl+shift+c") {

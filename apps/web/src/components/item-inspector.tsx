@@ -50,7 +50,7 @@ export function ItemInspector() {
         <ItemBreakdown item={shown.item} />
       ) : (
         <p className="text-zinc-600 dark:text-zinc-400">
-          No item yet. Hover an item in game and press the helper hotkey (Alt+Shift+D by default).
+          No item yet. Hover an item in game and press the helper hotkey (Ctrl+D by default).
         </p>
       )}
       {captures.length > 0 && (

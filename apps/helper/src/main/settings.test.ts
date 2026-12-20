@@ -46,8 +46,15 @@ describe("isAllowedOrigin", () => {
 });
 
 describe("readSettings", () => {
-  it("uses Alt+Shift+D by default", () => {
-    expect(readSettings(null).hotkey).toBe("Alt+Shift+D");
+  it("uses Ctrl+D by default", () => {
+    expect(readSettings(null).hotkey).toBe("Ctrl+D");
+  });
+
+  it("keeps a saved hotkey as it is, including the old default Alt+Shift+D", () => {
+    for (const hotkey of ["Ctrl+D", "Alt+Shift+D"]) {
+      const saved = serializeSettings({ ...DEFAULT_SETTINGS, hotkey });
+      expect(readSettings(saved).hotkey).toBe(hotkey);
+    }
   });
 
   it("moves an old file off Alt+D and drops the overlay setting", () => {
@@ -71,7 +78,7 @@ describe("readSettings", () => {
 
   it("holds exactly one hotkey and drops keys from older versions", () => {
     const old = JSON.stringify({
-      hotkey: "Alt+Shift+D",
+      hotkey: "Ctrl+D",
       overlayHotkey: "Alt+D",
       showOverlay: true,
       appUrl: "http://localhost:3000",

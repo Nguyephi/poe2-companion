@@ -36,7 +36,7 @@ describe("Item page", () => {
     render(<ItemPage />);
 
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
-    expect(screen.getByText(/Alt\+Shift\+D by default/)).toBeInTheDocument();
+    expect(screen.getByText(/Ctrl\+D by default/)).toBeInTheDocument();
   });
 
   it("shows a breakdown of a captured item, including lines it could not read", () => {
