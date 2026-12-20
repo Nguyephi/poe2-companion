@@ -6,7 +6,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Phases 0-5 done: plan, repo (private, GitHub), CLAUDE.md, roadmap, lint/format, tests, CI.
 - Done and merged: item parser (`packages/items`, PR #6), legal footer (PR #5).
 - Done and merged: desktop helper (PR #7). That version still has an optional overlay and Alt+D.
-- In progress: **overlay removal, the Alt+Shift+D hotkey, and a simpler `/item`** (`fix/helper-remove-overlay`, PR #8). `/item` has no paste box or connect checkbox; it auto-connects. Not merged. Not yet tested in game.
+- In progress: **overlay removal, the Alt+Shift+D hotkey, and a simpler `/item`** (`fix/helper-remove-overlay`, PR #8). `/item` has no paste box or connect checkbox; it auto-connects. Not merged. Tested in game by the user on 2026-12-20: works as intended.
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
@@ -30,7 +30,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - **Helper also writes** (later): in-game `.build` file to `Documents\My Games\Path of Exile 2\BuildPlanner`, and a build-tuned `.filter` loot filter.
 
 ## Next, in order
-1. Test PR #8 in game (hover, Alt+Shift+D, `/item` updates), review it on the Opus tier (or the `reviewer` subagent), merge.
+1. PR #8 passed the in-game test. Review it on the Opus tier (or the `reviewer` subagent), merge.
 2. Model routing: `.claude/agents/reviewer.md` and `engine-architect.md` (Opus), Models section in CLAUDE.md. Optional global copy in `~/.claude/`.
 3. UI shell: all pages styled as a dark-fantasy PoE2 companion (Cinzel headings, aged gold, rarity colours, no GGG art or fonts): Home, Loot advisor (`/loot`, `/item` redirects), Build search, Build view/editor, Passive tree, Helper, Settings.
 4. PoB2 sync + Equipped Gear panel (`/character`).
