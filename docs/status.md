@@ -10,7 +10,9 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Done and merged: UI shell (PRs #13-#15): theme, header, Home, Loot appraisal at `/loot` (`/item` redirects), Desktop helper section in Settings (`/helper` redirects), "coming soon" pages, one shared helper connection, last 10 items kept for the tab, in-game look from our own CSS. The Build view/editor page is still to come.
 - Done and merged: PoB2 build code import (PR #16, `[feat/pob-import]`).
 - Done: My character card on Home (PR #17, `[feat/character-home]`) and comparison on the Loot appraisal (PR #18, PR #19): a Compare button shows the equipped item beside the new one. Shared stats are green (better than the other item) or red (worse) with the difference, read from each card's own side, other stats gray. Better or worse comes from a small hand-written table until the engine knows.
-- Done: base item data in `packages/data` (`[feat/data-base-items]`): class, requirements and base stats (weapon damage, critical chance, attack time, armour) for patch 1.0.0.5.3, with `pnpm data:update <patch>`. Next: weapon stats for equipped items, because PoB codes carry no weapon damage, crit or attack speed.
+- Done and merged: base item data in `packages/data` (PR #20): 1,858 equippable bases for patch 1.0.0.5.3 (class in the game's names, requirements, weapon damage, critical chance, attack time, armour), typed loader (`baseItem`, `baseItemVariants`, `itemClassOf`), `pnpm data:update <patch>`.
+- Done and merged: comparison colours read from each card's own side (PR #21). All of the above is on `main`; no PR is open.
+- Not yet tried in game by the user: Ctrl+D on a ring (Compare button, green/red/gray) and on the worn helmet (should say Equipped).
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
@@ -53,13 +55,34 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
 
 ## Next, in order
-1. Next to be chosen: the data pipeline (M1) is what fills in item class, base stats and tiers.
+1. Weapon stats for equipped items (see "Weapon stats plan" below). Start in plan mode, with the `engine-architect` agent for the engine part.
 2. PoB2 sync + Equipped Gear panel (`/character`).
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
-4. Data pipeline (M1), can run in parallel in a git worktree.
+4. Rest of the data pipeline (M1): mods (needed to tell local from global lines), stat translations, passive tree, tiers. Base items are done.
 5. Keyword tooltips (M3d)
 6. Engine core (M2), Opus tier, single session.
 7. Loot advisor verdicts, tree viewer, build DB, prompt search (see roadmap).
+
+## Weapon stats plan
+- **Why:** a PoB2 code carries no weapon Physical Damage, Critical Hit Chance or Attacks per Second (checked in the sample code: weapons have only mods, quality, sockets, runes). Armour pieces do carry one defence line. So an equipped weapon shows no such lines and the comparison cannot cover them. The base data also gives every equipped item its item class (PoB items have none), which fixes a wand being compared with a focus.
+- **Data (done):** a Skinning Knife base has `physical_damage_min 8`, `physical_damage_max 21`, `critical_strike_chance 1400` (14.00%), `attack_time 588` ms (1.70 per second). Guarded Helm has armour 42, evasion 34.
+- **Golden check:** the in-game Victory Impaler copy (`packages/items/fixtures/rare-dagger-victory-impaler-ctrl-alt-c.txt`) reads Physical 10-26, Critical 14.00%, Attacks per Second 1.84. From base 8-21 with +23% increased physical damage, and 1.70 with +8% attack speed, the numbers fit (8x1.23, 21x1.23, 1.70x1.08). The PoB Victory Impaler plus base data must reproduce them; same for the Carrion Stinger copy.
+- **PR A `feat/weapon-stats`** (`packages/engine`, Opus, **the user merges it**, engine formulas): pure `weaponStats(item, base)`: physical = (base + local added physical) x (1 + local % increased physical + quality); elemental from local added damage and runes; attacks per second = base x (1 + local % increased attack speed); crit = base x (1 + local % increased crit chance). Which lines are local must come from mod data (RePoE `mods`, a second small data file via `data:update`), not guessed from text. Needs the `engine-architect` design first. If a name has several base variants (`baseItemVariants`), use the item's requirements or level to pick, or show nothing.
+- **PR B `feat/compare-weapon-stats`** (`apps/web`): equipped items get their class from the base data (no more wand against focus; add a Talismans slot); show Physical Damage, Elemental Damage, Critical Hit Chance and Attacks per Second on equipped weapons, coloured like other stats; base armour, evasion and energy shield where the code lacks them. Import `@poe2/data` on the server side only: the snapshot is about 450 KB and would ship to the browser from a client component.
+
+## Open decisions
+- `@types/node` for `packages/data`: not added, so `scripts/update.mjs` is plain JavaScript. Ask before adding.
+- `zod`: the roadmap mentions it; the data validator is hand-written. Ask before adding.
+- Item class names are confirmed only for Daggers and Helmets (real item copies). Shields, Bucklers, Foci, Quivers, Charms and flasks follow the pattern and are guesses; more real copies in `samples/` would settle them.
+- The data repo rule: base item stats (GGG data) are committed with attribution; the raw dump is not. Merging PR #20 was taken as the user's yes. The earlier rule against GGG art, icons, logos and fonts stands; the user skipped the question about using GGG images, so none are used.
+- Better-or-worse for comparison colours is a small hand-written table (increased mana cost, damage taken, attribute requirements are better when lower; other "reduced" lines are gray). With two equipped items (rings) the new card stays uncoloured. The engine replaces this later.
+
+## How the user likes to work (learned this session)
+- Plan mode first for a new feature: they send the goal, you explore read-only, ask about real choices, write a short plan, change nothing until approved.
+- "Merge PR #N once CI is green" is standing permission for that PR only. Check CI on the newest commit (it restarts after every push), never merge on an earlier green.
+- Their `pnpm dev` serves whatever branch is checked out. Before ending a turn, leave the checkout on the branch they are testing or on `main`, and say which. (A branch switch once made them see the old UI.)
+- They test by hand before deciding; do not open or merge on your own.
+- Colour is never the only signal (glyph plus a screen-reader word).
 
 ## Inputs still needed from the user
 - More item samples in `samples/`: a plain Ctrl+C copy, a magic item, a unique, jewellery, a corrupted item.
