@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import ItemPage from "./page";
 
 const item = `Item Class: Daggers
@@ -13,6 +13,16 @@ Item Level: 8
 +6(5-8) to Dexterity
 --------
 Mystery line`;
+
+// No helper is running in these tests.
+beforeAll(() => {
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      close() {}
+    },
+  );
+});
 
 describe("Item page", () => {
   it("shows a breakdown of the pasted item, including lines it could not read", () => {
