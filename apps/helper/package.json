@@ -1,0 +1,25 @@
+{
+  "name": "helper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "POE2 Companion desktop helper",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "@poe2/items": "workspace:*",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

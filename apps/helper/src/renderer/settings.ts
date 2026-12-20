@@ -1,0 +1,23 @@
+import type { Settings } from "../main/settings";
+
+interface SettingsApi {
+  get(): Promise<Settings>;
+  save(settings: Settings): Promise<string | null>;
+}
+
+const api = (window as unknown as { settingsApi: SettingsApi }).settingsApi;
+const form = document.querySelector("form");
+const status = document.querySelector("[role=status]");
+const field = (name: string) => form?.elements.namedItem(name) as HTMLInputElement;
+
+void api.get().then((settings) => {
+  field("hotkey").value = settings.hotkey;
+  field("appUrl").value = settings.appUrl;
+});
+
+form?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void api.save({ hotkey: field("hotkey").value, appUrl: field("appUrl").value }).then((error) => {
+    if (status) status.textContent = error ?? "Saved.";
+  });
+});

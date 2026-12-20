@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from "vitest";
+import { createCapture, type CaptureDeps } from "./capture";
+
+const ITEM = "Item Class: Rings\nRarity: Rare\nTest Loop\nIron Ring\n--------\nItem Level: 5";
+
+/** A fake game and clipboard. `copied` is what the game puts on the clipboard when asked. */
+function setup({ focused = true, copied = ITEM as string | null, previous = "my notes" } = {}) {
+  let clipboard = previous;
+  let time = 10_000;
+  const restore = vi.fn(async () => {
+    clipboard = previous;
+  });
+  const deps = {
+    isGameFocused: vi.fn(async () => focused),
+    readText: vi.fn(async () => clipboard),
+    snapshot: vi.fn(async () => restore),
+    sendCopy: vi.fn(() => {
+      if (copied !== null) clipboard = copied;
+    }),
+    sleep: vi.fn(async (ms: number) => {
+      time += ms;
+    }),
+    now: () => time,
+    onItem: vi.fn(),
+  } satisfies CaptureDeps;
+
+  return {
+    deps,
+    restore,
+    capture: createCapture(deps),
+    clipboard: () => clipboard,
+    advance: (ms: number) => (time += ms),
+  };
+}
+
+describe("createCapture", () => {
+  it("sends one copy keystroke, emits the item and restores the clipboard", async () => {
+    const t = setup();
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.deps.onItem).toHaveBeenCalledExactlyOnceWith(ITEM);
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("does nothing when the game is not focused", async () => {
+    const t = setup({ focused: false });
+
+    await expect(t.capture()).resolves.toBe("not-focused");
+
+    expect(t.deps.sendCopy).not.toHaveBeenCalled();
+    expect(t.deps.snapshot).not.toHaveBeenCalled();
+    expect(t.deps.onItem).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the clipboard does not change", async () => {
+    const t = setup({ copied: null });
+
+    await expect(t.capture()).resolves.toBe("no-item");
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.deps.onItem).not.toHaveBeenCalled();
+  });
+
+  it("restores the clipboard but emits nothing for text that is not an item", async () => {
+    const t = setup({ copied: "something else" });
+
+    await expect(t.capture()).resolves.toBe("no-item");
+
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.deps.onItem).not.toHaveBeenCalled();
+  });
+
+  it("sends only once while a held hotkey auto-repeats", async () => {
+    const t = setup();
+
+    await t.capture(); // initial press
+    t.advance(1000); // longest Windows repeat delay
+    await expect(t.capture()).resolves.toBe("ignored");
+    for (let i = 0; i < 30; i++) {
+      t.advance(400); // slowest Windows repeat rate
+      await expect(t.capture()).resolves.toBe("ignored");
+    }
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("captures again after the key has been quiet", async () => {
+    const t = setup();
+
+    await t.capture();
+    t.advance(1500);
+    await t.capture();
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores a press while a capture is still running", async () => {
+    const t = setup();
+    let release: ((focused: boolean) => void) | undefined;
+    t.deps.isGameFocused.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (release = resolve)),
+    );
+
+    const first = t.capture();
+    t.advance(5000);
+    await expect(t.capture()).resolves.toBe("ignored");
+    release?.(true);
+    await first;
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("can capture again after a failure", async () => {
+    const t = setup();
+    t.deps.sendCopy.mockImplementationOnce(() => {
+      throw new Error("no input");
+    });
+
+    await expect(t.capture()).rejects.toThrow("no input");
+    t.advance(1500);
+
+    await expect(t.capture()).resolves.toBe("captured");
+  });
+});
