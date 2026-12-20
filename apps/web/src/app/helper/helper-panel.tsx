@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useHelper } from "@/components/helper-provider";
 import { HelperStatus } from "@/components/helper-status";
 import { Keys } from "@/components/keys";
+import { Panel } from "@/components/panel";
 import { PageHeading } from "@/components/page-heading";
 
 export function HelperPanel() {
@@ -14,9 +15,9 @@ export function HelperPanel() {
       <PageHeading title="Helper">
         A small Windows program that sends the item you are pointing at to this site.
       </PageHeading>
-      <div className="mb-8 rounded border border-line bg-surface p-4">
+      <Panel className="mb-8">
         <HelperStatus connected={connected} />
-      </div>
+      </Panel>
 
       <h2 className="mb-3 text-xl font-semibold">Run it</h2>
       <ol className="flex max-w-prose list-decimal flex-col gap-2 pl-5 marker:text-gold">

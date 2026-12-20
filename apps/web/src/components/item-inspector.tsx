@@ -24,14 +24,14 @@ export function ItemInspector() {
       )}
       {captures.length > 0 && (
         <section aria-label="Recent items">
-          <h3 className="mb-1 font-semibold">Recent items</h3>
-          <ol className="flex flex-col gap-1">
+          <h3 className="mb-2 font-semibold text-gold">Recent items</h3>
+          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {captures.map((capture) => (
               <li key={capture.fingerprint}>
                 <button
                   type="button"
                   aria-current={capture === shown}
-                  className={`cursor-pointer text-left underline-offset-4 hover:underline aria-[current=true]:font-semibold ${rarityClass(capture.item.rarity)}`}
+                  className={`slot flex min-h-20 w-full cursor-pointer items-center justify-center p-2 text-center text-sm leading-tight break-words aria-[current=true]:font-semibold ${rarityClass(capture.item.rarity)}`}
                   onClick={() => show(capture.fingerprint)}
                 >
                   {itemName(capture.item)}

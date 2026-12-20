@@ -70,9 +70,23 @@ describe("Loot identifier rarity colours", () => {
 
       const colour = `text-rarity-${rarity.toLowerCase()}`;
       expect(screen.getByRole("heading", { level: 2 })).toHaveClass(colour);
-      expect(screen.getByRole("button", { name: /Test Loop|Iron Ring/ })).toHaveClass(colour);
+      expect(screen.getByRole("button", { name: /Test Loop|Iron Ring/ })).toHaveClass(
+        "slot",
+        colour,
+      );
     },
   );
+
+  it("lets a slot grow so that a long item name is not clipped", () => {
+    render(<LootPage />, { wrapper: HelperProvider });
+    open();
+
+    sendItem("Item Class: Rings\nRarity: Magic\nGlinting Iron Ring of the Mongoose");
+
+    const slot = screen.getByRole("button", { name: /Glinting/ });
+    expect(slot).toHaveClass("min-h-20");
+    expect(slot).not.toHaveClass("h-20", "overflow-hidden");
+  });
 
   it("leaves other rarities in the normal text colour", () => {
     render(<LootPage />, { wrapper: HelperProvider });
