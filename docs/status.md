@@ -31,7 +31,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 
 ## Follow-up
 - Holding Ctrl and tapping D does not re-fire after the first capture, because the copy keystroke releases Ctrl. Consider a no-modifier default such as F8.
-- On `fix/helper-clipboard-safety` (PR #10, tested in game on 2026-12-20: Ctrl+D default, an item already on the clipboard loads, quick presses over several items all update `/item`):
+- Merged in PR #10 (commit `4e63da0`, tested in game on 2026-12-20: Ctrl+D default, an item already on the clipboard loads, quick presses over several items all update `/item`):
   - The four low-severity helper issues from the PR #8 review are fixed.
   - Hotkey latency: events closer than 280 ms count as one held key, and deliberate presses further apart always capture. A press during a capture runs right after it (the wait is not cut short, so a slow game copy is still cleaned up). There is one focus check (run alongside the clipboard save), the clipboard is polled every 5 ms for the first 250 ms, and every capture log line shows `[+N ms]` since the press.
   - An item whose text is already on the clipboard is captured. When the clipboard holds item text, the helper writes a marker first, and any other text is the change. Other clipboards are left untouched unless something new arrives.
