@@ -4,6 +4,15 @@
  */
 
 export { itemFingerprint } from "./fingerprint";
+export {
+  decodePobCode,
+  readPobBuild,
+  readPobItem,
+  type PobBuild,
+  type PobEquippedItem,
+  type PobGem,
+  type PobSkillGroup,
+} from "./pob";
 
 export type ModType = "prefix" | "suffix" | "implicit" | "unique";
 

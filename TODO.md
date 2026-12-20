@@ -38,7 +38,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 ## M2. Engine core (Opus-tier design and review)
 - [ ] Engine types and ModDB (`BASE`, `INC`, `MORE`, `FLAG`, `OVERRIDE`, tags, conditions) `[feat/engine-moddb]`
 - [ ] Stat-text to mods parser using `stat_translations` `[feat/engine-stat-parser]`
-- [ ] **Next to build:** PoB2 build code import (decode, read XML: tree, items, skills) `[feat/pob-import]`
+- [x] PoB2 build code import (decode, read XML: tree, items, skills) `[feat/pob-import]`
 - [ ] Defence slice: life, ES, armour, evasion, resists, eHP `[feat/engine-defence]`
 - [ ] Offence slice: hit damage, crit, attack/cast speed, DPS for one skill `[feat/engine-offence]`
 - [ ] Golden tests: 3 PoB2 builds match within tolerance `[test/engine-golden]`

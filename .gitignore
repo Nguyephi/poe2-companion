@@ -19,3 +19,6 @@ Thumbs.db
 
 # local data dumps (large datamined exports are generated, not committed)
 packages/data/raw/
+
+# Raw exports kept on your own machine (build codes, item copies)
+samples/
