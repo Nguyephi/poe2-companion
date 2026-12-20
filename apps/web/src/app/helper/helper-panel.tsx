@@ -1,16 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useHelper } from "@/components/helper-provider";
 import { HelperStatus } from "@/components/helper-status";
 import { Keys } from "@/components/keys";
 import { PageHeading } from "@/components/page-heading";
-import { useHelperFeed } from "@/lib/use-helper-feed";
-
-const ignore = () => undefined;
 
 export function HelperPanel() {
-  // Only the status matters here; captured items show on the loot advisor.
-  const connected = useHelperFeed(ignore);
+  const { connected } = useHelper();
 
   return (
     <>
@@ -29,15 +26,14 @@ export function HelperPanel() {
         <li>
           In a second terminal, start the helper: <code className="text-gold">pnpm helper:dev</code>
         </li>
+        <li>Keep this site open in a browser tab, on any page.</li>
         <li>
-          Open the{" "}
+          With Path of Exile 2 focused, hover an item and press <Keys combo="Ctrl+D" />. It shows in
+          the{" "}
           <Link href="/loot" className="text-gold underline underline-offset-4">
-            loot advisor
-          </Link>{" "}
-          and keep it open.
-        </li>
-        <li>
-          With Path of Exile 2 focused, hover an item and press <Keys combo="Ctrl+D" />.
+            loot identifier
+          </Link>
+          .
         </li>
       </ol>
 

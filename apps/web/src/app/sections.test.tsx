@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HelperProvider } from "@/components/helper-provider";
 import { FakeSocket, open, socket } from "@/test/fake-helper";
 import BuildsPage from "./builds/page";
 import HelperPage from "./helper/page";
@@ -21,13 +22,14 @@ describe.each([
 
 describe("Helper page", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     FakeSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeSocket);
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it("shows the live connection status, the default hotkey and how to run the helper", () => {
-    const { container } = render(<HelperPage />);
+    const { container } = render(<HelperPage />, { wrapper: HelperProvider });
 
     expect(socket().url).toBe("ws://127.0.0.1:47321");
     expect(screen.getByRole("status")).toHaveTextContent("Helper not running");

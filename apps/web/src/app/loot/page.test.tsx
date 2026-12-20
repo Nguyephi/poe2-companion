@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HelperProvider } from "@/components/helper-provider";
 import { FakeSocket, open, sendItem } from "@/test/fake-helper";
 import LootPage from "./page";
 
@@ -16,15 +17,16 @@ Item Level: 8
 Mystery line`;
 
 beforeEach(() => {
+  sessionStorage.clear();
   FakeSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeSocket);
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Loot advisor", () => {
+describe("Loot identifier", () => {
   it("has no paste box or connect checkbox", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
@@ -33,14 +35,14 @@ describe("Loot advisor", () => {
   });
 
   it("says how to capture an item before the first one arrives", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
 
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByText(/Ctrl\+D by default/)).toBeInTheDocument();
   });
 
   it("shows a breakdown of a captured item, including lines it could not read", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
 
     sendItem(item);
@@ -57,11 +59,11 @@ describe("Loot advisor", () => {
   });
 });
 
-describe("Loot advisor rarity colours", () => {
+describe("Loot identifier rarity colours", () => {
   it.each(["Normal", "Magic", "Rare", "Unique"])(
     "colours a %s item's name in the breakdown and the Recent items list",
     (rarity) => {
-      render(<LootPage />);
+      render(<LootPage />, { wrapper: HelperProvider });
       open();
 
       sendItem(`Item Class: Rings\nRarity: ${rarity}\nTest Loop\nIron Ring`);
@@ -73,7 +75,7 @@ describe("Loot advisor rarity colours", () => {
   );
 
   it("leaves other rarities in the normal text colour", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
 
     sendItem("Item Class: Stackable Currency\nRarity: Currency\nExalted Orb");

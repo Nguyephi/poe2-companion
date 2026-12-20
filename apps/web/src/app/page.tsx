@@ -4,7 +4,7 @@ import { Keys } from "@/components/keys";
 const SECTIONS = [
   [
     "/loot",
-    "Loot advisor",
+    "Loot identifier",
     "See every modifier, tier and roll range of the item you just checked.",
   ],
   ["/builds", "Builds", "Search builds by what you want to play. Coming soon."],
@@ -28,7 +28,7 @@ export default function Home() {
           href="/loot"
           className="rounded bg-gold px-4 py-2 font-semibold text-background transition-opacity hover:opacity-90"
         >
-          Open the loot advisor
+          Open the loot identifier
         </Link>
         <Link href="/helper" className="text-gold underline underline-offset-4">
           Set up the helper

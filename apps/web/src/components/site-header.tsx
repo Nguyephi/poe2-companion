@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LastCapture } from "./last-capture";
 
 const LINKS = [
   ["/", "Home"],
-  ["/loot", "Loot advisor"],
+  ["/loot", "Loot identifier"],
   ["/builds", "Builds"],
   ["/tree", "Passive tree"],
   ["/helper", "Helper"],
@@ -17,7 +18,10 @@ export function SiteHeader() {
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex w-full max-w-3xl flex-wrap items-baseline justify-between gap-x-6 gap-y-2 px-4 py-3">
-        <p className="font-display text-lg font-semibold text-gold">POE2 Companion</p>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4">
+          <p className="font-display text-lg font-semibold text-gold">POE2 Companion</p>
+          <LastCapture />
+        </div>
         <nav aria-label="Main">
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {LINKS.map(([href, label]) => (

@@ -49,10 +49,11 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Verdict rules: equip, crafting base, sell, salvage, disenchant (rules in versioned data) `[feat/advisor-verdict]`
 - [ ] Potential estimate from open affixes and tiers `[feat/advisor-potential]`
 - [ ] poe.ninja pricing server route with caching and User-Agent `[feat/pricing-route]`
-- [ ] Loot advisor page `[feat/advisor-ui]`
+- [ ] Loot identifier page `[feat/advisor-ui]`
 
 ## UI shell
-- [x] Theme, header navigation, Home, Loot advisor at `/loot` (`/item` redirects), Helper page, "coming soon" pages `[feat/ui-shell]`
+- [x] Theme, header navigation, Home, Loot identifier at `/loot` (`/item` redirects), Helper page, "coming soon" pages `[feat/ui-shell]`
+- [x] One shared helper connection and capture list; last item in the header `[feat/ui-shell]`
 - [ ] Build view/editor page `[feat/ui-build-view]`
 
 ## M3c. Loot filter generator

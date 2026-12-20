@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HelperProvider } from "@/components/helper-provider";
 import { drop, FakeSocket, open, receive, sendItem, socket } from "@/test/fake-helper";
 import LootPage from "./page";
 
@@ -25,16 +26,16 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("Loot advisor live updates", () => {
+describe("Loot identifier live updates", () => {
   it("connects to the helper on this computer as soon as the page loads", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
 
     expect(FakeSocket.instances).toHaveLength(1);
     expect(socket().url).toBe("ws://127.0.0.1:47321");
   });
 
   it("shows whether the helper is running", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
 
     expect(status()).toHaveTextContent("Helper not running. Start it from the tray");
     open();
@@ -43,7 +44,7 @@ describe("Loot advisor live updates", () => {
 
   it("uses the port given in the address", () => {
     window.history.replaceState(null, "", "/loot?helperPort=5005");
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
 
     expect(socket().url).toBe("ws://127.0.0.1:5005");
   });
@@ -52,7 +53,7 @@ describe("Loot advisor live updates", () => {
     "only ever connects to 127.0.0.1, even for the port %j",
     (port) => {
       window.history.replaceState(null, "", `/loot?helperPort=${encodeURIComponent(port)}`);
-      render(<LootPage />);
+      render(<LootPage />, { wrapper: HelperProvider });
 
       expect(socket().url).toBe("ws://127.0.0.1:47321");
     },
@@ -60,16 +61,16 @@ describe("Loot advisor live updates", () => {
 
   it("keeps the custom port after moving to a page address without it", () => {
     window.history.replaceState(null, "", "/loot?helperPort=5005");
-    render(<LootPage />).unmount();
+    render(<LootPage />, { wrapper: HelperProvider }).unmount();
 
     window.history.replaceState(null, "", "/helper"); // as after a header link
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
 
     expect(socket().url).toBe("ws://127.0.0.1:5005");
   });
 
   it("replaces the shown item with each new capture, without moving focus", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
     const focused = document.activeElement;
 
@@ -82,7 +83,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("lists each new item at the top and keeps the last 10", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
 
     for (let i = 1; i <= 12; i++) capture(`Item ${i}`);
@@ -94,7 +95,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("can reopen an earlier item, and jumps back when a new one arrives", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
     capture("First");
     capture("Second");
@@ -107,7 +108,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("ignores messages that are not items", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
 
     for (const data of ["nonsense", "null", '{"type":"other"}', '{"type":"item","text":5}']) {
@@ -120,7 +121,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("retries quietly with growing gaps until the helper is back", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
     capture("Kept");
 
@@ -152,8 +153,8 @@ describe("Loot advisor live updates", () => {
     expect(FakeSocket.instances).toHaveLength(8);
   });
 
-  it("closes the connection and stops retrying when the page is left", () => {
-    const { unmount } = render(<LootPage />);
+  it("closes the connection and stops retrying when the app is left", () => {
+    const { unmount } = render(<LootPage />, { wrapper: HelperProvider });
     const first = socket();
 
     unmount();
@@ -168,7 +169,7 @@ describe("Loot advisor live updates", () => {
     const sound = vi.fn();
     vi.stubGlobal("AudioContext", sound);
     document.title = "Item parser";
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
 
     capture("Quiet");
@@ -179,7 +180,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("moves a repeat capture to the top instead of adding a second row", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
     capture("First");
     capture("Second");
@@ -196,7 +197,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("treats a copy with other line endings or trailing spaces as the same item", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
     capture("Same");
 
@@ -206,7 +207,7 @@ describe("Loot advisor live updates", () => {
   });
 
   it("keeps items with different mods as separate rows", () => {
-    render(<LootPage />);
+    render(<LootPage />, { wrapper: HelperProvider });
     open();
 
     sendItem("Item Class: Rings\nRarity: Rare\nTwin\nIron Ring\n--------\n+10 to Strength");

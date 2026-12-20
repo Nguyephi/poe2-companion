@@ -1,10 +1,11 @@
+import { HelperProvider } from "./helper-provider";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
 /** What every page sits in: skip link, header, the page as the main landmark, legal footer. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <>
+    <HelperProvider>
       <a
         href="#content"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:px-3 focus:py-2"
@@ -16,6 +17,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <SiteFooter />
-    </>
+    </HelperProvider>
   );
 }

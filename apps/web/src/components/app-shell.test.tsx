@@ -1,11 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeSocket } from "@/test/fake-helper";
 import { AppShell } from "./app-shell";
 
 const path = vi.hoisted(() => ({ current: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
 
+beforeEach(() => vi.stubGlobal("WebSocket", FakeSocket));
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   path.current = "/";
 });
 
@@ -21,7 +25,7 @@ describe("app shell", () => {
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       ["Home", "/"],
-      ["Loot advisor", "/loot"],
+      ["Loot identifier", "/loot"],
       ["Builds", "/builds"],
       ["Passive tree", "/tree"],
       ["Helper", "/helper"],
@@ -36,7 +40,7 @@ describe("app shell", () => {
     const current = within(nav())
       .getAllByRole("link")
       .filter((link) => link.getAttribute("aria-current") === "page");
-    expect(current.map((link) => link.textContent)).toEqual(["Loot advisor"]);
+    expect(current.map((link) => link.textContent)).toEqual(["Loot identifier"]);
   });
 
   it("has banner, navigation, main and footer landmarks, and a skip link to the content", () => {

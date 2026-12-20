@@ -8,7 +8,7 @@ const body = Source_Sans_3({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "POE2 Companion", template: "%s · POE2 Companion" },
-  description: "A fan-made loot advisor and build companion for Path of Exile 2.",
+  description: "A fan-made loot identifier and build companion for Path of Exile 2.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
