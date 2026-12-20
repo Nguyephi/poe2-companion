@@ -16,6 +16,7 @@ import { createCapture } from "./capture";
 import { snapshotClipboard } from "./clipboard";
 import { sendCopyKeystroke } from "./copy-keystroke";
 import { watchGameWindow } from "./game-window";
+import { registerOnlyHotkey } from "./hotkey";
 import { startItemServer, type ItemServer } from "./item-server";
 import { readSettings, serializeSettings, validateSettings } from "./settings";
 import type { Settings } from "./settings";
@@ -80,11 +81,8 @@ function openSettings() {
 }
 
 /** Registers the capture hotkey. Returns a message for the user if Windows refuses it. */
-function registerHotkey(capture: () => void): string | null {
-  globalShortcut.unregisterAll();
-  if (globalShortcut.register(settings.hotkey, capture)) return null;
-  return `${settings.hotkey} is already used by Windows or another program. Choose another in Settings.`;
-}
+const registerHotkey = (capture: () => void) =>
+  registerOnlyHotkey(globalShortcut, settings.hotkey, capture);
 
 async function start() {
   settings = loadSettings();

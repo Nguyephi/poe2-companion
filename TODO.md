@@ -25,6 +25,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [x] Scaffold `apps/helper` (Electron + TypeScript), tray icon, settings (hotkey; game path comes with `Client.txt`) `[feat/helper-scaffold]`
 - [x] Global hotkey: one Ctrl+Alt+C to the game window, read clipboard, restore it, emit item `[feat/helper-capture]`
 - [x] Browser gets captured items over a local WebSocket (the overlay window was built, then removed) `[feat/helper-overlay]`
+- [x] One hotkey (Alt+Shift+D, configurable); `/item` auto-connects with backoff and a status line, no paste box or connect checkbox; lock-in tests for the hotkey, keystroke, clipboard restore, origin check and loopback bind `[fix/helper-remove-overlay]`
 - [ ] Gear capture mode: file hovered equipped items by slot `[feat/helper-gear-capture]`
 - [ ] Tail `Client.txt` for zone, level and death events `[feat/helper-client-log]`
 - [ ] Windows installer build `[chore/helper-installer]`

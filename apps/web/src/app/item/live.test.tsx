@@ -47,6 +47,16 @@ describe("Item page live updates", () => {
     expect(socket().url).toBe("ws://127.0.0.1:5005");
   });
 
+  it.each(["80", "99999", "5005.5", "5005@evil.example", "evil.example:5005", ""])(
+    "only ever connects to 127.0.0.1, even for the port %j",
+    (port) => {
+      window.history.replaceState(null, "", `/item?helperPort=${encodeURIComponent(port)}`);
+      render(<ItemPage />);
+
+      expect(socket().url).toBe("ws://127.0.0.1:47321");
+    },
+  );
+
   it("replaces the shown item with each new capture, without moving focus", () => {
     render(<ItemPage />);
     open();

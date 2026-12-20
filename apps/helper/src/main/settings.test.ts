@@ -69,6 +69,19 @@ describe("readSettings", () => {
     expect(readSettings('{"hotkey":5,"appUrl":"file:///x"}')).toEqual(DEFAULT_SETTINGS);
   });
 
+  it("holds exactly one hotkey and drops keys from older versions", () => {
+    const old = JSON.stringify({
+      hotkey: "Alt+Shift+D",
+      overlayHotkey: "Alt+D",
+      showOverlay: true,
+      appUrl: "http://localhost:3000",
+      port: 47321,
+    });
+
+    expect(Object.keys(readSettings(old)).sort()).toEqual(["appUrl", "hotkey", "port"]);
+    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(["appUrl", "hotkey", "port"]);
+  });
+
   it("keeps the valid values", () => {
     expect(readSettings('{"hotkey":"Alt+F"}')).toEqual({ ...DEFAULT_SETTINGS, hotkey: "Alt+F" });
   });
