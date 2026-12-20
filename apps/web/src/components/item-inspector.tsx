@@ -2,7 +2,9 @@
 
 import { itemFingerprint, parseItem, type ParsedItem } from "@poe2/items";
 import { useState } from "react";
+import { rarityClass } from "@/lib/rarity";
 import { useHelperFeed } from "@/lib/use-helper-feed";
+import { HelperStatus } from "./helper-status";
 import { ItemBreakdown } from "./item-breakdown";
 
 const HISTORY = 10;
@@ -37,19 +39,13 @@ export function ItemInspector() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p role="status" className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className={`size-2 rounded-full ${connected ? "bg-green-500" : "bg-zinc-400"}`}
-          />
-          {connected ? "Helper connected" : "Helper not running. Start it from the tray"}
-        </p>
+        <HelperStatus connected={connected} />
       </div>
 
       {shown ? (
-        <ItemBreakdown item={shown.item} />
+        <ItemBreakdown key={shown.fingerprint} item={shown.item} />
       ) : (
-        <p className="text-zinc-600 dark:text-zinc-400">
+        <p className="text-muted">
           No item yet. Hover an item in game and press the helper hotkey (Ctrl+D by default).
         </p>
       )}
@@ -62,7 +58,7 @@ export function ItemInspector() {
                 <button
                   type="button"
                   aria-current={capture.fingerprint === shownId}
-                  className="cursor-pointer text-left underline-offset-4 hover:underline aria-[current=true]:font-semibold"
+                  className={`cursor-pointer text-left underline-offset-4 hover:underline aria-[current=true]:font-semibold ${rarityClass(capture.item.rarity)}`}
                   onClick={() => setShownId(capture.fingerprint)}
                 >
                   {itemName(capture.item)}

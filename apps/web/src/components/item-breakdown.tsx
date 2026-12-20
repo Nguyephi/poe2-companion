@@ -1,4 +1,5 @@
 import type { Mod, ModLine, ParsedItem } from "@poe2/items";
+import { rarityClass } from "@/lib/rarity";
 
 const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -34,7 +35,7 @@ function ModList({ title, mods }: { title: string; mods: Mod[] }) {
           mod.lines.map((line, lineIndex) => (
             <li key={`${modIndex}-${lineIndex}`}>
               <div>{line.text}</div>
-              <div className="text-sm text-zinc-500">{modDetails(mod, line)}</div>
+              <div className="text-sm text-muted">{modDetails(mod, line)}</div>
             </li>
           )),
         )}
@@ -92,15 +93,19 @@ export function ItemBreakdown({ item }: { item: ParsedItem }) {
   ].filter(Boolean);
 
   return (
-    <div className="flex flex-col gap-4 rounded border border-zinc-300 p-4 dark:border-zinc-700">
-      <h2 className="text-xl font-semibold">{item.name ?? item.baseType ?? "Unnamed item"}</h2>
-      {states.length > 0 && <p className="font-medium text-red-600">{states.join(", ")}</p>}
+    <div className="flex motion-safe:animate-arrive flex-col gap-4 rounded border border-line bg-surface p-4">
+      <h2
+        className={`border-b border-line pb-3 text-center text-2xl font-semibold ${rarityClass(item.rarity)}`}
+      >
+        {item.name ?? item.baseType ?? "Unnamed item"}
+      </h2>
+      {states.length > 0 && <p className="font-medium text-danger">{states.join(", ")}</p>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4">
         {facts
           .filter(([, value]) => value !== null)
           .map(([name, value]) => (
             <div key={name} className="contents">
-              <dt className="text-zinc-500">{name}</dt>
+              <dt className="text-muted">{name}</dt>
               <dd>{value}</dd>
             </div>
           ))}

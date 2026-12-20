@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, open, sendItem } from "@/test/fake-helper";
-import ItemPage from "./page";
+import LootPage from "./page";
 
 const item = `Item Class: Daggers
 Rarity: Rare
@@ -22,9 +22,9 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Item page", () => {
+describe("Loot advisor", () => {
   it("has no paste box or connect checkbox", () => {
-    render(<ItemPage />);
+    render(<LootPage />);
 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
@@ -33,14 +33,14 @@ describe("Item page", () => {
   });
 
   it("says how to capture an item before the first one arrives", () => {
-    render(<ItemPage />);
+    render(<LootPage />);
 
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByText(/Ctrl\+D by default/)).toBeInTheDocument();
   });
 
   it("shows a breakdown of a captured item, including lines it could not read", () => {
-    render(<ItemPage />);
+    render(<LootPage />);
     open();
 
     sendItem(item);
@@ -54,5 +54,30 @@ describe("Item page", () => {
     );
     // The raw text is not shown.
     expect(screen.queryByText(/Item Class: Daggers/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Loot advisor rarity colours", () => {
+  it.each(["Normal", "Magic", "Rare", "Unique"])(
+    "colours a %s item's name in the breakdown and the Recent items list",
+    (rarity) => {
+      render(<LootPage />);
+      open();
+
+      sendItem(`Item Class: Rings\nRarity: ${rarity}\nTest Loop\nIron Ring`);
+
+      const colour = `text-rarity-${rarity.toLowerCase()}`;
+      expect(screen.getByRole("heading", { level: 2 })).toHaveClass(colour);
+      expect(screen.getByRole("button", { name: /Test Loop|Iron Ring/ })).toHaveClass(colour);
+    },
+  );
+
+  it("leaves other rarities in the normal text colour", () => {
+    render(<LootPage />);
+    open();
+
+    sendItem("Item Class: Stackable Currency\nRarity: Currency\nExalted Orb");
+
+    expect(screen.getByRole("heading", { level: 2 }).className).not.toContain("text-rarity-");
   });
 });

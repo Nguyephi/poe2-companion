@@ -51,6 +51,10 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] poe.ninja pricing server route with caching and User-Agent `[feat/pricing-route]`
 - [ ] Loot advisor page `[feat/advisor-ui]`
 
+## UI shell
+- [x] Theme, header navigation, Home, Loot advisor at `/loot` (`/item` redirects), Helper page, "coming soon" pages `[feat/ui-shell]`
+- [ ] Build view/editor page `[feat/ui-build-view]`
+
 ## M3c. Loot filter generator
 - [ ] Generate a `.filter` from the current build; write via helper or download `[feat/loot-filter]`
 
