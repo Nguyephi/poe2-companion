@@ -40,7 +40,10 @@ describe("createCapture", () => {
     await expect(t.capture()).resolves.toBe("captured");
 
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
-    expect(t.deps.onItem).toHaveBeenCalledExactlyOnceWith(ITEM);
+    expect(t.deps.onItem).toHaveBeenCalledExactlyOnceWith(
+      ITEM,
+      expect.objectContaining({ name: "Test Loop" }),
+    );
     expect(t.restore).toHaveBeenCalledTimes(1);
     expect(t.clipboard()).toBe("my notes");
   });

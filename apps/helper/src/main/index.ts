@@ -15,6 +15,7 @@ import { uIOhook, UiohookKey } from "uiohook-napi";
 import { createCapture } from "./capture";
 import { snapshotClipboard } from "./clipboard";
 import { watchGameWindow } from "./game-window";
+import { startItemServer, type ItemServer } from "./item-server";
 import { isAllowedUrl, OVERLAY_HOTKEY, readSettings, validateSettings } from "./settings";
 import type { Settings } from "./settings";
 
@@ -27,6 +28,7 @@ let overlay: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
 let overlayFailed = false;
 let lastItem: string | null = null;
+let server: ItemServer | null = null;
 
 function loadSettings(): Settings {
   try {
@@ -81,7 +83,37 @@ function createOverlay() {
   loadOverlayPage();
 }
 
+/** (Re)starts the local server. Returns a message for the user if the port cannot be used. */
+async function restartServer(): Promise<string | null> {
+  await server?.close();
+  server = null;
+  try {
+    server = await startItemServer(settings);
+    return null;
+  } catch {
+    return `Port ${settings.port} cannot be used. Choose another.`;
+  }
+}
+
+/** Creates or removes the overlay to match the setting, and updates the tray menu. */
+function applyOverlaySetting() {
+  if (settings.showOverlay) createOverlay();
+  else {
+    overlay?.destroy();
+    overlay = null;
+  }
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      ...(settings.showOverlay ? [{ label: "Show overlay", click: showOverlay }] : []),
+      { label: "Settings", click: openSettings },
+      { type: "separator" },
+      { label: "Quit", click: () => app.quit() },
+    ]),
+  );
+}
+
 function showOverlay() {
+  if (!settings.showOverlay) return;
   if (!overlay) createOverlay();
   else if (overlayFailed) loadOverlayPage();
   // Show without taking focus away from the game.
@@ -97,7 +129,7 @@ function openSettings() {
   if (settingsWindow) return settingsWindow.focus();
   settingsWindow = new BrowserWindow({
     width: 440,
-    height: 360,
+    height: 480,
     title: "POE2 Companion settings",
     autoHideMenuBar: true,
     webPreferences: {
@@ -114,22 +146,23 @@ function openSettings() {
   else void settingsWindow.loadFile(join(__dirname, "../renderer/index.html"));
 }
 
-/** Registers both hotkeys. Returns a message if another program already holds one. */
+/** Registers the hotkeys (the overlay one only when the overlay is on). Returns a message if another program already holds one. */
 function registerHotkeys(capture: () => void): string | null {
   globalShortcut.unregisterAll();
   const failed = [
     [settings.hotkey, capture],
-    [OVERLAY_HOTKEY, toggleOverlay],
+    ...(settings.showOverlay ? [[OVERLAY_HOTKEY, toggleOverlay]] : []),
   ].filter(([key, action]) => !globalShortcut.register(key as string, action as () => void));
   return failed.length ? `Already in use: ${failed.map(([key]) => key).join(", ")}` : null;
 }
 
-function start() {
+async function start() {
   settings = loadSettings();
   const gameWindow = watchGameWindow();
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
     gameWindow.stop();
+    void server?.close();
   });
 
   const capture = createCapture({
@@ -139,7 +172,9 @@ function start() {
     sendCopy: () => uIOhook.keyTap(UiohookKey.C, [UiohookKey.Ctrl, UiohookKey.Alt]),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => performance.now(),
-    onItem: (text) => {
+    onItem: (text, item) => {
+      // The text goes too, so the web app can parse it with its own version of the parser.
+      server?.broadcast({ type: "item", item, text });
       lastItem = text;
       sendItem();
     },
@@ -155,9 +190,14 @@ function start() {
   ipcMain.handle("settings:get", (event) =>
     event.sender === settingsWindow?.webContents ? settings : null,
   );
-  ipcMain.handle("settings:save", (event, next: Settings) => {
+  ipcMain.handle("settings:save", async (event, next: Settings) => {
     if (event.sender !== settingsWindow?.webContents) return "Not allowed.";
-    const candidate = { hotkey: String(next.hotkey).trim(), appUrl: String(next.appUrl).trim() };
+    const candidate: Settings = {
+      hotkey: String(next.hotkey).trim(),
+      appUrl: String(next.appUrl).trim(),
+      port: Number(next.port),
+      showOverlay: next.showOverlay === true,
+    };
     const invalid = validateSettings(candidate);
     if (invalid) return invalid;
 
@@ -169,25 +209,30 @@ function start() {
       registerHotkeys(onHotkey);
       return taken;
     }
+    if (previous.port !== settings.port || previous.appUrl !== settings.appUrl) {
+      const failed = await restartServer();
+      if (failed) {
+        settings = previous;
+        registerHotkeys(onHotkey);
+        await restartServer();
+        return failed;
+      }
+    }
     writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
-    if (previous.appUrl !== settings.appUrl) createOverlay();
+    if (previous.showOverlay !== settings.showOverlay || previous.appUrl !== settings.appUrl) {
+      applyOverlaySetting();
+    }
     return null;
   });
 
   tray = new Tray(nativeImage.createFromPath(join(__dirname, "../../resources/tray.png")));
   tray.setToolTip("POE2 Companion helper");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "Show overlay", click: showOverlay },
-      { label: "Settings", click: openSettings },
-      { type: "separator" },
-      { label: "Quit", click: () => app.quit() },
-    ]),
-  );
   tray.on("double-click", openSettings);
+  applyOverlaySetting();
 
-  createOverlay();
-  if (registerHotkeys(onHotkey)) openSettings();
+  const taken = registerHotkeys(onHotkey);
+  const failed = await restartServer();
+  if (taken || failed) openSettings();
 }
 
 if (app.requestSingleInstanceLock()) {

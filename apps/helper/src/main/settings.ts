@@ -3,9 +3,18 @@ export interface Settings {
   hotkey: string;
   /** Address of the companion web app. */
   appUrl: string;
+  /** Local port the web app connects to for captured items. */
+  port: number;
+  /** Also show items in an always-on-top window. */
+  showOverlay: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { hotkey: "Alt+D", appUrl: "http://localhost:3000" };
+export const DEFAULT_SETTINGS: Settings = {
+  hotkey: "Alt+D",
+  appUrl: "http://localhost:3000",
+  port: 47321,
+  showOverlay: false,
+};
 export const OVERLAY_HOTKEY = "Alt+Shift+D";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -43,7 +52,7 @@ function appOrigin(appUrl: string): string | null {
 }
 
 /** Returns a message for the user, or null if the settings are fine. */
-export function validateSettings({ hotkey, appUrl }: Settings): string | null {
+export function validateSettings({ hotkey, appUrl, port }: Settings): string | null {
   const normalised = normaliseHotkey(hotkey);
   if (!normalised) return "Use a modifier plus a letter or number (such as Alt+D), or an F key.";
   // Ctrl+Alt+C is what the helper sends to the game, so it would trigger itself.
@@ -52,6 +61,9 @@ export function validateSettings({ hotkey, appUrl }: Settings): string | null {
     return `${OVERLAY_HOTKEY} already shows and hides the overlay.`;
   }
   if (!appOrigin(appUrl)) return "Use an https address, or http on localhost.";
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    return "Use a port between 1024 and 65535.";
+  }
   return null;
 }
 
@@ -63,15 +75,23 @@ export function readSettings(json: string | null): Settings {
   } catch {
     // A broken file falls back to the defaults.
   }
-  const result = { ...DEFAULT_SETTINGS };
-  for (const key of ["hotkey", "appUrl"] as const) {
+  const result: Settings = { ...DEFAULT_SETTINGS };
+  const keep = <K extends keyof Settings>(key: K) => {
     const value = saved[key];
-    if (typeof value === "string" && !validateSettings({ ...DEFAULT_SETTINGS, [key]: value })) {
-      result[key] = value;
-    }
-  }
+    if (typeof value !== typeof DEFAULT_SETTINGS[key]) return;
+    const candidate = { ...DEFAULT_SETTINGS, [key]: value as Settings[K] };
+    if (!validateSettings(candidate)) result[key] = candidate[key];
+  };
+  keep("hotkey");
+  keep("appUrl");
+  keep("port");
+  keep("showOverlay");
   return result;
 }
+
+/** For an Origin header: it must be exactly the companion app's origin. */
+export const isAllowedOrigin = (origin: string | undefined, appUrl: string) =>
+  origin !== undefined && origin === appOrigin(appUrl);
 
 export function isAllowedUrl(url: string, appUrl: string): boolean {
   try {

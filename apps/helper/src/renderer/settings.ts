@@ -13,11 +13,19 @@ const field = (name: string) => form?.elements.namedItem(name) as HTMLInputEleme
 void api.get().then((settings) => {
   field("hotkey").value = settings.hotkey;
   field("appUrl").value = settings.appUrl;
+  field("port").value = String(settings.port);
+  field("showOverlay").checked = settings.showOverlay;
 });
 
 form?.addEventListener("submit", (event) => {
   event.preventDefault();
-  void api.save({ hotkey: field("hotkey").value, appUrl: field("appUrl").value }).then((error) => {
+  const next: Settings = {
+    hotkey: field("hotkey").value,
+    appUrl: field("appUrl").value,
+    port: Number(field("port").value),
+    showOverlay: field("showOverlay").checked,
+  };
+  void api.save(next).then((error) => {
     if (status) status.textContent = error ?? "Saved.";
   });
 });

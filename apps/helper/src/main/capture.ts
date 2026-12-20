@@ -2,7 +2,7 @@
  * Item capture. One hotkey press sends at most one copy keystroke to the game, never more.
  * Everything that touches the system is passed in, so this can be tested with mocks.
  */
-import { parseItem } from "@poe2/items";
+import { parseItem, type ParsedItem } from "@poe2/items";
 
 export interface CaptureDeps {
   isGameFocused(): Promise<boolean>;
@@ -13,7 +13,7 @@ export interface CaptureDeps {
   sendCopy(): void;
   sleep(ms: number): Promise<void>;
   now(): number;
-  onItem(text: string): void;
+  onItem(text: string, item: ParsedItem): void;
 }
 
 export type CaptureResult = "captured" | "no-item" | "not-focused" | "ignored";
@@ -47,8 +47,9 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
     if (text === before || text === "") return "no-item";
 
     await restore();
-    if (!parseItem(text).itemClass) return "no-item";
-    deps.onItem(text);
+    const item = parseItem(text);
+    if (!item.itemClass) return "no-item";
+    deps.onItem(text, item);
     return "captured";
   }
 
