@@ -22,10 +22,6 @@
         box-sizing: border-box;
         padding: 6px;
       }
-      .check input {
-        display: inline;
-        width: auto;
-      }
       small {
         color: #555;
       }
@@ -36,10 +32,9 @@
       <label>Capture hotkey <input name="hotkey" required /></label>
       <label>Companion app URL <input name="appUrl" type="url" required /></label>
       <label>Local port <input name="port" type="number" min="1024" max="65535" required /></label>
-      <label class="check"><input name="showOverlay" type="checkbox" /> Show overlay</label>
       <button>Save</button>
       <p role="status"></p>
-      <small>When the overlay is on, Alt+Shift+D shows and hides it.</small>
+      <small>Press the hotkey in game. The item appears on the open /item page.</small>
     </form>
     <script type="module" src="./settings.ts"></script>
   </body>

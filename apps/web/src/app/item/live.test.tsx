@@ -1,41 +1,18 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { drop, FakeSocket, open, receive, sendItem, socket } from "@/test/fake-helper";
 import ItemPage from "./page";
 
-class FakeSocket {
-  static instances: FakeSocket[] = [];
-  onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  closed = false;
-  constructor(readonly url: string) {
-    FakeSocket.instances.push(this);
-  }
-  close() {
-    this.closed = true;
-  }
-}
+const capture = (name: string) => sendItem(`Item Class: Rings\nRarity: Rare\n${name}\nIron Ring`);
 
-const socket = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
-const open = () => act(() => socket().onopen?.());
-const drop = () => act(() => socket().onclose?.());
-const receive = (data: string) => act(() => socket().onmessage?.({ data }));
-const capture = (name: string) =>
-  receive(
-    JSON.stringify({ type: "item", text: `Item Class: Rings\nRarity: Rare\n${name}\nIron Ring` }),
-  );
-
-const enable = () =>
-  fireEvent.click(screen.getByRole("checkbox", { name: "Connect to the desktop helper" }));
-
-const latest = () => within(screen.getByRole("region", { name: "Latest capture" }));
+const status = () => screen.getByRole("status");
+const shownName = () => screen.getByRole("heading", { level: 2 });
 const recent = () =>
   within(screen.getByRole("region", { name: "Recent items" }))
     .getAllByRole("button")
     .map((button) => button.textContent);
 
 beforeEach(() => {
-  localStorage.clear();
   FakeSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.useFakeTimers();
@@ -48,32 +25,58 @@ afterEach(() => {
 });
 
 describe("Item page live updates", () => {
-  it("connects to the helper on this computer and shows the status", () => {
+  it("connects to the helper on this computer as soon as the page loads", () => {
     render(<ItemPage />);
-    enable();
 
+    expect(FakeSocket.instances).toHaveLength(1);
     expect(socket().url).toBe("ws://127.0.0.1:47321");
-    expect(screen.getByRole("status")).toHaveTextContent("Helper not running");
+  });
+
+  it("shows whether the helper is running", () => {
+    render(<ItemPage />);
+
+    expect(status()).toHaveTextContent("Helper not running. Start it from the tray");
     open();
-    expect(screen.getByRole("status")).toHaveTextContent("Helper connected");
+    expect(status()).toHaveTextContent("Helper connected");
   });
 
   it("uses the port given in the address", () => {
     window.history.replaceState(null, "", "/item?helperPort=5005");
     render(<ItemPage />);
-    enable();
 
     expect(socket().url).toBe("ws://127.0.0.1:5005");
   });
 
-  it("shows each new item at the top and keeps the last 10", () => {
+  it.each(["80", "99999", "5005.5", "5005@evil.example", "evil.example:5005", ""])(
+    "only ever connects to 127.0.0.1, even for the port %j",
+    (port) => {
+      window.history.replaceState(null, "", `/item?helperPort=${encodeURIComponent(port)}`);
+      render(<ItemPage />);
+
+      expect(socket().url).toBe("ws://127.0.0.1:47321");
+    },
+  );
+
+  it("replaces the shown item with each new capture, without moving focus", () => {
     render(<ItemPage />);
-    enable();
+    open();
+    const focused = document.activeElement;
+
+    capture("First");
+    capture("Second");
+
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(shownName()).toHaveTextContent("Second");
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it("lists each new item at the top and keeps the last 10", () => {
+    render(<ItemPage />);
     open();
 
     for (let i = 1; i <= 12; i++) capture(`Item ${i}`);
 
-    expect(latest().getByRole("heading", { level: 2 })).toHaveTextContent("Item 12");
+    expect(shownName()).toHaveTextContent("Item 12");
     expect(recent()).toHaveLength(10);
     expect(recent()[0]).toBe("Item 12");
     expect(recent()[9]).toBe("Item 3");
@@ -81,21 +84,19 @@ describe("Item page live updates", () => {
 
   it("can reopen an earlier item, and jumps back when a new one arrives", () => {
     render(<ItemPage />);
-    enable();
     open();
     capture("First");
     capture("Second");
 
     fireEvent.click(screen.getByRole("button", { name: "First" }));
-    expect(latest().getByRole("heading", { level: 2 })).toHaveTextContent("First");
+    expect(shownName()).toHaveTextContent("First");
 
     capture("Third");
-    expect(latest().getByRole("heading", { level: 2 })).toHaveTextContent("Third");
+    expect(shownName()).toHaveTextContent("Third");
   });
 
   it("ignores messages that are not items", () => {
     render(<ItemPage />);
-    enable();
     open();
 
     for (const data of ["nonsense", "null", '{"type":"other"}', '{"type":"item","text":5}']) {
@@ -103,17 +104,18 @@ describe("Item page live updates", () => {
     }
     receive(JSON.stringify({ type: "item", text: "not an item" }));
 
-    expect(screen.queryByRole("region", { name: "Latest capture" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recent items" })).not.toBeInTheDocument();
   });
 
-  it("retries with growing gaps until the helper is back", () => {
+  it("retries quietly with growing gaps until the helper is back", () => {
     render(<ItemPage />);
-    enable();
     open();
     capture("Kept");
 
     drop();
-    expect(screen.getByRole("status")).toHaveTextContent("Helper not running");
+    expect(status()).toHaveTextContent("Helper not running");
+    expect(shownName()).toHaveTextContent("Kept");
     for (const [wait, total] of [
       [3000, 2],
       [6000, 3],
@@ -130,7 +132,7 @@ describe("Item page live updates", () => {
     }
 
     open();
-    expect(screen.getByRole("status")).toHaveTextContent("Helper connected");
+    expect(status()).toHaveTextContent("Helper connected");
     expect(recent()).toEqual(["Kept"]);
 
     // A fresh drop starts again from the shortest gap.
@@ -139,47 +141,13 @@ describe("Item page live updates", () => {
     expect(FakeSocket.instances).toHaveLength(8);
   });
 
-  it("does not contact this computer until the helper is turned on", () => {
-    render(<ItemPage />);
-
-    expect(FakeSocket.instances).toHaveLength(0);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  });
-
-  it("remembers that the helper was turned on", () => {
-    const { unmount } = render(<ItemPage />);
-    enable();
-    unmount();
-
-    render(<ItemPage />);
-
-    expect(FakeSocket.instances).toHaveLength(2);
-    expect(screen.getByRole("checkbox", { name: "Connect to the desktop helper" })).toBeChecked();
-  });
-
-  it("closes the connection and stops retrying when turned off", () => {
-    render(<ItemPage />);
-    enable();
-    open();
-    const first = socket();
-
-    enable(); // clicking again turns it off
-    first.onclose?.();
-    act(() => vi.advanceTimersByTime(60_000));
-
-    expect(first.closed).toBe(true);
-    expect(FakeSocket.instances).toHaveLength(1);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  });
-
   it("closes the connection and stops retrying when the page is left", () => {
     const { unmount } = render(<ItemPage />);
-    enable();
     const first = socket();
 
     unmount();
     first.onclose?.();
-    act(() => vi.advanceTimersByTime(10_000));
+    act(() => vi.advanceTimersByTime(60_000));
 
     expect(first.closed).toBe(true);
     expect(FakeSocket.instances).toHaveLength(1);
@@ -188,7 +156,6 @@ describe("Item page live updates", () => {
   it("flashes the title only when alerts are turned on", () => {
     document.title = "Item parser";
     render(<ItemPage />);
-    enable();
     open();
 
     capture("Quiet");
@@ -216,15 +183,5 @@ describe("Item page live updates", () => {
     unmount();
 
     expect(close).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the paste box working", () => {
-    render(<ItemPage />);
-
-    fireEvent.change(screen.getByLabelText("Item text"), {
-      target: { value: "Item Class: Rings\nRarity: Rare\nPasted\nIron Ring" },
-    });
-
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Pasted");
   });
 });

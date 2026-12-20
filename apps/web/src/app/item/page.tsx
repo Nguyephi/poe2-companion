@@ -8,7 +8,8 @@ export default function ItemPage() {
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10">
       <h1 className="mb-2 text-2xl font-semibold">Item parser</h1>
       <p className="mb-4 text-zinc-600 dark:text-zinc-400">
-        Hover an item in game, press Ctrl+C or Ctrl+Alt+C, then paste it below.
+        Run the desktop helper, hover an item in game and press its hotkey. The item shows here
+        without reloading the page.
       </p>
       <ItemInspector />
     </main>

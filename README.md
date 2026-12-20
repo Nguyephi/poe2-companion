@@ -13,14 +13,15 @@ pnpm test       # engine unit tests
 pnpm dev          # the web app, in one terminal
 pnpm helper:dev   # the helper, in another
 ```
-The first run downloads Electron. Open http://localhost:3000/item in your browser. With Path of
-Exile 2 focused, hover an item and press **Alt+D**: it appears on the page, which shows "Helper
-connected". The helper sends one Ctrl+Alt+C per press, only when the game is focused, and puts your
-clipboard back.
+The first run downloads Electron. Open http://localhost:3000/item: it connects to the helper on its
+own and shows "Helper connected". With Path of Exile 2 focused, hover an item and press
+**Alt+Shift+D**: the item's breakdown replaces the one on the page, without a reload and without
+bringing the browser forward. The helper sends one
+Ctrl+Alt+C per press, only when the game is focused, and puts your clipboard back. Each step is
+logged in the helper's terminal.
 
-Settings are in the tray icon's menu: the hotkey, the app address, the local port (default 47321; if
-you change it, open `/item?helperPort=NUMBER`) and **Show overlay**, off by default. With the overlay
-on, **Alt+Shift+D** shows or hides it over a windowed-fullscreen game.
+The helper has no window of its own apart from Settings, opened from the tray icon: the hotkey, the
+app address and the local port (default 47321; if you change it, open `/item?helperPort=NUMBER`).
 
 The address in the browser must match the helper's app address exactly (`localhost` and
 `127.0.0.1` count as different).

@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeSocket, open, sendItem } from "@/test/fake-helper";
 import ItemPage from "./page";
 
 const item = `Item Class: Daggers
@@ -14,22 +15,35 @@ Item Level: 8
 --------
 Mystery line`;
 
-// No helper is running in these tests.
-beforeAll(() => {
-  vi.stubGlobal(
-    "WebSocket",
-    class {
-      close() {}
-    },
-  );
+beforeEach(() => {
+  FakeSocket.instances = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
 });
 
-describe("Item page", () => {
-  it("shows a breakdown of the pasted item, including lines it could not read", () => {
-    render(<ItemPage />);
-    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+afterEach(() => vi.unstubAllGlobals());
 
-    fireEvent.change(screen.getByLabelText("Item text"), { target: { value: item } });
+describe("Item page", () => {
+  it("has no paste box or connect checkbox", () => {
+    render(<ItemPage />);
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: /connect to the desktop helper/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says how to capture an item before the first one arrives", () => {
+    render(<ItemPage />);
+
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(screen.getByText(/Alt\+Shift\+D by default/)).toBeInTheDocument();
+  });
+
+  it("shows a breakdown of a captured item, including lines it could not read", () => {
+    render(<ItemPage />);
+    open();
+
+    sendItem(item);
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Carrion Stinger");
     expect(screen.getByText("Crone Knife")).toBeInTheDocument();
@@ -38,44 +52,7 @@ describe("Item page", () => {
     expect(screen.getByRole("region", { name: "Unparsed lines" })).toHaveTextContent(
       "Mystery line",
     );
-  });
-
-  it("says so when the text is not an item", () => {
-    render(<ItemPage />);
-
-    fireEvent.change(screen.getByLabelText("Item text"), { target: { value: "hello" } });
-
-    expect(screen.getByRole("alert")).toHaveTextContent("does not look like an item");
-  });
-});
-
-describe("Item page with the desktop helper", () => {
-  it("shows each captured item and stops listening when closed", () => {
-    let send: (text: string) => void = () => undefined;
-    const unsubscribe = vi.fn();
-    window.poe2Helper = {
-      onItem: (callback) => {
-        send = callback;
-        return unsubscribe;
-      },
-    };
-
-    const { unmount } = render(<ItemPage />);
-    expect(screen.getByTestId("drag-bar")).toBeInTheDocument();
-
-    act(() => send(item));
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Carrion Stinger");
-    act(() => send(item.replace("Carrion Stinger", "Second Item")));
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Second Item");
-
-    unmount();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-    delete window.poe2Helper;
-  });
-
-  it("has no drag bar in a normal browser", () => {
-    render(<ItemPage />);
-
-    expect(screen.queryByTestId("drag-bar")).not.toBeInTheDocument();
+    // The raw text is not shown.
+    expect(screen.queryByText(/Item Class: Daggers/)).not.toBeInTheDocument();
   });
 });

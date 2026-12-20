@@ -21,7 +21,8 @@ const CLOSE_FRAME = Buffer.from([0x88, 0x00]);
 export interface ItemServer {
   port: number;
   address: string;
-  broadcast(message: unknown): void;
+  /** Returns how many clients the message was sent to. */
+  broadcast(message: unknown): number;
   close(): Promise<void>;
 }
 
@@ -94,10 +95,15 @@ export function startItemServer({
         address: address.address,
         broadcast(message) {
           const frame = textFrame(JSON.stringify(message));
+          let sent = 0;
           for (const client of clients) {
             if (client.writableLength > MAX_BUFFERED) client.destroy();
-            else if (client.writable) client.write(frame);
+            else if (client.writable) {
+              client.write(frame);
+              sent++;
+            }
           }
+          return sent;
         },
         close() {
           for (const client of clients) client.destroy();
