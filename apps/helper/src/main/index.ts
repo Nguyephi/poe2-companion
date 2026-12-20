@@ -16,7 +16,7 @@ import { createCapture } from "./capture";
 import { snapshotClipboard } from "./clipboard";
 import { sendCopyKeystroke } from "./copy-keystroke";
 import { watchGameWindow } from "./game-window";
-import { registerOnlyHotkey } from "./hotkey";
+import { registerOnlyHotkey, restoreHotkey } from "./hotkey";
 import { startItemServer, type ItemServer } from "./item-server";
 import { readSettings, serializeSettings, validateSettings } from "./settings";
 import type { Settings } from "./settings";
@@ -97,6 +97,7 @@ async function start() {
     isGameFocused: () => gameWindow.isGameFocused(),
     readText: () => clipboard.readText(),
     snapshot: snapshotClipboard,
+    writeText: async (text) => clipboard.writeText(text),
     sendCopy: () => sendCopyKeystroke(uIOhook, UiohookKey),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => performance.now(),
@@ -138,15 +139,15 @@ async function start() {
     const taken = registerHotkey(onHotkey);
     if (taken) {
       settings = previous;
-      registerHotkey(onHotkey);
       notify("Hotkey not registered", taken);
+      restoreHotkey(globalShortcut, settings.hotkey, onHotkey, notify);
       return taken;
     }
     if (previous.port !== settings.port || previous.appUrl !== settings.appUrl) {
       const failed = await restartServer();
       if (failed) {
         settings = previous;
-        registerHotkey(onHotkey);
+        restoreHotkey(globalShortcut, settings.hotkey, onHotkey, notify);
         const rollback = await restartServer();
         return rollback
           ? `${failed} The previous port ${previous.port} is unavailable too.`

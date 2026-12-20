@@ -153,35 +153,54 @@ describe("Item page live updates", () => {
     expect(FakeSocket.instances).toHaveLength(1);
   });
 
-  it("flashes the title only when alerts are turned on", () => {
+  it("has no alert checkbox and makes no sound or title flash", () => {
+    const sound = vi.fn();
+    vi.stubGlobal("AudioContext", sound);
     document.title = "Item parser";
     render(<ItemPage />);
     open();
 
     capture("Quiet");
-    expect(document.title).toBe("Item parser");
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Alert me on new items" }));
-    capture("Loud");
-    expect(document.title).toBe("New item: Loud");
-
-    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(sound).not.toHaveBeenCalled();
     expect(document.title).toBe("Item parser");
   });
 
-  it("closes the alert sound when the page is left", () => {
-    const close = vi.fn(async () => undefined);
-    vi.stubGlobal(
-      "AudioContext",
-      class {
-        close = close;
-      },
-    );
-    const { unmount } = render(<ItemPage />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Alert me on new items" }));
+  it("moves a repeat capture to the top instead of adding a second row", () => {
+    render(<ItemPage />);
+    open();
+    capture("First");
+    capture("Second");
 
-    unmount();
+    capture("First");
 
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(recent()).toEqual(["First", "Second"]);
+    expect(shownName()).toHaveTextContent("First");
+    expect(
+      within(screen.getByRole("region", { name: "Recent items" })).getByRole("button", {
+        name: "First",
+      }),
+    ).toHaveAttribute("aria-current", "true");
+  });
+
+  it("treats a copy with other line endings or trailing spaces as the same item", () => {
+    render(<ItemPage />);
+    open();
+    capture("Same");
+
+    sendItem("Item Class: Rings  \r\nRarity: Rare\r\nSame\r\nIron Ring\r\n");
+
+    expect(recent()).toEqual(["Same"]);
+  });
+
+  it("keeps items with different mods as separate rows", () => {
+    render(<ItemPage />);
+    open();
+
+    sendItem("Item Class: Rings\nRarity: Rare\nTwin\nIron Ring\n--------\n+10 to Strength");
+    sendItem("Item Class: Rings\nRarity: Rare\nTwin\nIron Ring\n--------\n+11 to Strength");
+
+    expect(recent()).toEqual(["Twin", "Twin"]);
   });
 });

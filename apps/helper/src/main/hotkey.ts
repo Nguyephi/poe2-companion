@@ -17,3 +17,21 @@ export function registerOnlyHotkey(
   if (shortcuts.register(hotkey, capture)) return null;
   return `${hotkey} is already used by Windows or another program. Choose another in Settings.`;
 }
+
+/**
+ * Puts the previous hotkey back after a change failed. If Windows refuses that too, the helper has
+ * no hotkey at all, so the user is told. Returns whether a hotkey is registered.
+ */
+export function restoreHotkey(
+  shortcuts: Shortcuts,
+  hotkey: string,
+  capture: () => void,
+  notify: (title: string, content: string) => void,
+): boolean {
+  if (!registerOnlyHotkey(shortcuts, hotkey, capture)) return true;
+  notify(
+    "No capture hotkey",
+    `${hotkey} could not be registered again, so the helper has no capture hotkey. Choose another in Settings.`,
+  );
+  return false;
+}

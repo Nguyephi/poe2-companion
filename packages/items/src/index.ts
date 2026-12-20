@@ -3,6 +3,8 @@
  * Pure and deterministic. Lines it does not understand are kept in `unparsed`, never dropped.
  */
 
+export { itemFingerprint } from "./fingerprint";
+
 export type ModType = "prefix" | "suffix" | "implicit" | "unique";
 
 export interface Roll {
