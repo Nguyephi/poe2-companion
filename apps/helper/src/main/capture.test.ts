@@ -56,6 +56,17 @@ describe("createCapture", () => {
     expect(t.clipboard()).toBe("my notes");
   });
 
+  it("captures an item whose text is already on the clipboard", async () => {
+    // For example after pressing Ctrl+Alt+C on it by hand.
+    const t = setup({ previous: ITEM, copied: ITEM });
+
+    await expect(t.capture()).resolves.toBe("captured");
+
+    expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
+    expect(t.deps.onItem).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe(ITEM);
+  });
+
   it("does nothing when the game is not focused", async () => {
     const t = setup({ focused: false });
 
@@ -158,14 +169,42 @@ describe("createCapture", () => {
     ]);
   });
 
-  it("does nothing when the clipboard does not change", async () => {
+  it("puts the clipboard back when the game copies nothing", async () => {
     const t = setup({ copied: null });
 
     await expect(t.capture()).resolves.toBe("no-item");
 
     expect(t.deps.sendCopy).toHaveBeenCalledTimes(1);
-    expect(t.restore).not.toHaveBeenCalled();
+    expect(t.restore).toHaveBeenCalledTimes(1);
+    expect(t.clipboard()).toBe("my notes");
     expect(t.deps.onItem).not.toHaveBeenCalled();
+  });
+
+  it("marks the clipboard after saving it and before the copy, and never leaves the mark", async () => {
+    const t = setup();
+    let atCopy = "";
+    t.deps.sendCopy.mockImplementationOnce(() => {
+      atCopy = t.clipboard();
+      t.setClipboard(ITEM);
+    });
+
+    await t.capture();
+
+    expect(atCopy).toMatch(/^POE2 Companion is copying an item/);
+    expect(t.deps.snapshot.mock.invocationCallOrder[0]).toBeLessThan(
+      t.deps.writeText.mock.invocationCallOrder[0]!,
+    );
+    expect(t.clipboard()).toBe("my notes");
+  });
+
+  it("does not send the copy when the mark cannot be written, and restores", async () => {
+    const t = setup();
+    t.deps.writeText.mockRejectedValueOnce(new Error("clipboard busy"));
+
+    await expect(t.capture()).rejects.toThrow("clipboard busy");
+
+    expect(t.deps.sendCopy).not.toHaveBeenCalled();
+    expect(t.clipboard()).toBe("my notes");
   });
 
   it("leaves text that is not an item alone, since it may be the user's own copy", async () => {
@@ -251,7 +290,7 @@ describe("createCapture", () => {
     expect(t.clipboard()).toBe("my notes");
   });
 
-  it("leaves an unchanged clipboard alone when a read fails during the wait", async () => {
+  it("takes the mark off when a read fails during the wait", async () => {
     const t = setup({ copied: null });
     t.deps.sendCopy.mockImplementationOnce(() => {
       t.deps.readText.mockRejectedValueOnce(new Error("clipboard busy"));
@@ -259,8 +298,7 @@ describe("createCapture", () => {
 
     await expect(t.capture()).rejects.toThrow("clipboard busy");
 
-    expect(t.restore).not.toHaveBeenCalled();
-    expect(t.deps.writeText).not.toHaveBeenCalled();
+    expect(t.restore).toHaveBeenCalledTimes(1);
     expect(t.clipboard()).toBe("my notes");
   });
 
@@ -277,7 +315,7 @@ describe("createCapture", () => {
     await expect(t.capture()).resolves.toBe("captured");
 
     expect(t.restore).not.toHaveBeenCalled();
-    expect(t.deps.writeText).toHaveBeenCalledExactlyOnceWith("copied by the user");
+    expect(t.deps.writeText).toHaveBeenLastCalledWith("copied by the user");
     expect(t.clipboard()).toBe("copied by the user");
   });
 
@@ -395,7 +433,9 @@ describe("createCapture", () => {
       if (!second && at >= 400) second = t.capture();
       if (copies === 1 && was < 1200 && at >= 1200) t.setClipboard(ITEM);
       // The second copy is quick.
-      if (copies === 2 && t.clipboard() === "my notes") t.setClipboard(ITEM.replace("5", "6"));
+      if (copies === 2 && t.clipboard().startsWith("POE2 Companion")) {
+        t.setClipboard(ITEM.replace("5", "6"));
+      }
     });
 
     await expect(t.capture()).resolves.toBe("captured");

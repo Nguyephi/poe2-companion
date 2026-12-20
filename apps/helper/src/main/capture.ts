@@ -66,6 +66,7 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
   /** A press came in during a capture: run again once it ends. */
   let pressedAgain = false;
   let pressedAt = 0;
+  let captures = 0;
 
   /** Logs a step with the time since the press, to see where a capture spends its time. */
   const log = (step: string) => deps.log(`[+${Math.round(deps.now() - pressedAt)} ms] ${step}`);
@@ -81,16 +82,20 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
       log("clipboard cannot be saved, so nothing was sent");
       return "clipboard-unsafe";
     }
-    const before = await deps.readText();
-
-    /** New text with the shape of an item copy is the game's; anything else is the user's. */
-    const isGameCopy = (text: string) => text !== before && text !== "" && looksLikeGameCopy(text);
+    /**
+     * Put on the clipboard before the copy, so any change shows even when the game copies the very
+     * text that was there already. Readable, in case it is ever seen.
+     */
+    const marker = `POE2 Companion is copying an item (${++captures}-${Math.round(pressedAt)})`;
 
     /** The item text the game copied. */
     let copied: string | null = null;
     /** Something else that reached the clipboard during the wait: the user's own copy. */
     let userCopy: string | null = null;
+    /** New text with the shape of an item copy is the game's; anything else is the user's. */
+    const isNew = (text: string) => text !== marker && text !== userCopy && text !== "";
     try {
+      await deps.writeText(marker);
       deps.sendCopy();
       log("copy sent");
 
@@ -98,12 +103,14 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
       const deadline = sentAt + COPY_TIMEOUT_MS;
       for (;;) {
         const text = await deps.readText();
-        if (isGameCopy(text)) {
-          copied = text;
-          break;
+        if (isNew(text)) {
+          if (looksLikeGameCopy(text)) {
+            copied = text;
+            break;
+          }
+          // Plain text only: an image or files copied by the user read as "" and are not kept.
+          userCopy = text;
         }
-        // Plain text only: an image or files copied by the user read as "" and are not kept.
-        if (text !== before && text !== "") userCopy = text;
         // A press during the wait does not cut it short: the game's copy for this press could
         // still land, and it must be taken off the clipboard.
         if (deps.now() >= deadline) break;
@@ -127,10 +134,10 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
       log(`sent to ${deps.onItem(copied, item)} browser tab(s)`);
       return "captured";
     } finally {
-      // Takes the game's copy off the clipboard, even after an error. Whatever the user copied
-      // since is kept: if it came before the game's copy, it is put back (as plain text) instead of
-      // the snapshot. If the clipboard cannot be read, it is restored anyway, which could undo a
-      // copy the user made in the moment after the game's.
+      // Takes the marker or the game's copy off the clipboard, even after an error. Whatever the
+      // user copied since is kept: if it came before the game's copy, it is put back (as plain
+      // text) instead of the snapshot. If the clipboard cannot be read, it is restored anyway,
+      // which could undo a copy the user made in the moment after the game's.
       let current: string | null = null;
       try {
         current = await deps.readText();
@@ -138,7 +145,10 @@ export function createCapture(deps: CaptureDeps): () => Promise<CaptureResult> {
         log("clipboard could not be read, so it is restored anyway");
       }
       const ours =
-        current === null || current === copied || (copied === null && isGameCopy(current));
+        current === null ||
+        current === marker ||
+        current === copied ||
+        (copied === null && isNew(current) && looksLikeGameCopy(current));
       if (ours) {
         if (userCopy === null) await restore();
         else await deps.writeText(userCopy);
