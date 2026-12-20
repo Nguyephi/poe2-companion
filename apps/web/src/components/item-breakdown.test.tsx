@@ -81,6 +81,16 @@ describe("item tooltip", () => {
     }
   });
 
+  it("leaves no empty section, and so no stray divider, without a class or properties", () => {
+    // As an item from a PoB code has: no item class and no base stats.
+    const worn = { ...item("Rare"), itemClass: null, properties: [] };
+    const { container } = render(<ItemBreakdown item={worn} />);
+
+    for (const section of container.querySelector(".tooltip-body")!.children) {
+      expect(section.textContent).not.toBe("");
+    }
+  });
+
   it("draws corner ornaments that screen readers skip", () => {
     const corners = show("Rare").querySelectorAll("svg.corner");
 

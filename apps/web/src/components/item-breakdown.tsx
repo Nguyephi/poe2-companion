@@ -112,17 +112,19 @@ export function ItemBreakdown({ item }: { item: ParsedItem }) {
       </header>
 
       <div className="tooltip-body px-5 pt-3 pb-5">
-        <div>
-          {item.itemClass && <p className="text-muted">{item.itemClass}</p>}
-          <dl>
-            {properties.map(([name, value]) => (
-              <div key={name}>
-                <dt className="inline text-muted">{name}:</dt>{" "}
-                <dd className="inline text-foreground">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+        {(item.itemClass || properties.length > 0) && (
+          <div>
+            {item.itemClass && <p className="text-muted">{item.itemClass}</p>}
+            <dl>
+              {properties.map(([name, value]) => (
+                <div key={name}>
+                  <dt className="inline text-muted">{name}:</dt>{" "}
+                  <dd className="inline text-foreground">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
         {requirements && <p className="text-muted">{`Requires: ${requirements}`}</p>}
         {item.itemLevel !== null && <p className="text-muted">{`Item Level: ${item.itemLevel}`}</p>}
         {item.sockets.length > 0 && <p className="text-muted">Sockets: {item.sockets.join(" ")}</p>}

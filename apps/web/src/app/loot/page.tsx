@@ -9,7 +9,8 @@ export default function LootPage() {
     <>
       <PageHeading title="Loot appraisal">
         Run the desktop helper, hover an item in game and press its hotkey. The item shows here
-        without reloading the page. Comparing it with your equipped gear is coming soon.
+        without reloading the page. With a character imported on Home, it is compared with what you
+        have equipped.
       </PageHeading>
       <ItemInspector />
     </>
