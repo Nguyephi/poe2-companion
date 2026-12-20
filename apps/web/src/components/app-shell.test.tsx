@@ -25,10 +25,9 @@ describe("app shell", () => {
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       ["Home", "/"],
-      ["Loot identifier", "/loot"],
+      ["Loot appraisal", "/loot"],
       ["Builds", "/builds"],
       ["Passive tree", "/tree"],
-      ["Helper", "/helper"],
       ["Settings", "/settings"],
     ]);
   });
@@ -40,7 +39,7 @@ describe("app shell", () => {
     const current = within(nav())
       .getAllByRole("link")
       .filter((link) => link.getAttribute("aria-current") === "page");
-    expect(current.map((link) => link.textContent)).toEqual(["Loot identifier"]);
+    expect(current.map((link) => link.textContent)).toEqual(["Loot appraisal"]);
   });
 
   it("has banner, navigation, main and footer landmarks, and a skip link to the content", () => {
