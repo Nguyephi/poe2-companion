@@ -80,7 +80,9 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 ## M4. Tree viewer
 - [ ] Canvas renderer with pan/zoom from tree export `[feat/tree-render]`
 - [x] Allocate/deallocate by click, path finding to a node, undo, plan kept per character `[feat/tree-allocation]` (not modelled: point limits, weapon sets, attribute choices; unconfirmed: paths through another class start are refused)
-- [ ] Live stat panel from the engine `[feat/tree-live-stats]`
+- [x] Live stat tally for the planned tree, from the nodes' own text (not gear, level or skills) `[feat/tree-stats]`
+- [ ] Optimizer: fill the tree to a point budget for a stat objective `[feat/tree-optimizer]`
+- [ ] Database of best-found tree builds, searchable by stat, on `/builds` `[feat/tree-builds]`
 - [ ] Export the build as an in-game `.build` file (write via helper or download) `[feat/build-file-export]`
 
 ## M5. Build database
