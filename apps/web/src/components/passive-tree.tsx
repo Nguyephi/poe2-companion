@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PassiveTree } from "@poe2/data/passive-tree";
 import { searchNodes, type SearchKind } from "@/lib/tree-search";
+import {
+  buildGraph,
+  notAllocatableBecause,
+  pathTo,
+  release,
+  setupFor,
+} from "@/lib/tree-allocation";
+import { useTreePlan } from "@/lib/use-tree-plan";
 import { useCharacter } from "./character-provider";
 import { Panel } from "./panel";
 import { TreeCanvas } from "./tree-canvas";
@@ -35,6 +43,9 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [focus, setFocus] = useState<{ id: number; seq: number } | null>(null);
+  const [chosenClass, setChosenClass] = useState("");
+  const [chosenAscendancy, setChosenAscendancy] = useState("");
+  const [notice, setNotice] = useState("");
   const searchId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -54,7 +65,52 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
     if (focus) heading.current?.focus();
   }, [focus]);
 
-  const allocated = useMemo(() => new Set(character?.build.passiveNodeIds ?? []), [character]);
+  const characterIds = useMemo(() => character?.build.passiveNodeIds ?? [], [character]);
+  const characterSet = useMemo(() => new Set(characterIds), [characterIds]);
+  const graph = useMemo(() => buildGraph(tree?.nodes ?? []), [tree]);
+  const className = character?.build.className ?? (chosenClass || null);
+  const ascendancyName = character
+    ? (character.build.ascendancy ?? null)
+    : chosenAscendancy || null;
+  const setup = useMemo(
+    () => (tree ? setupFor(tree, className, ascendancyName) : null),
+    [tree, className, ascendancyName],
+  );
+  const plan = useTreePlan({
+    graph,
+    setup,
+    base: characterIds,
+    // Until the tree has loaded there is nothing to plan on: that is a plan of its own.
+    planKey: !tree
+      ? "loading"
+      : character
+        ? `character:${character.importedAt}`
+        : `class:${className ?? ""}:${ascendancyName ?? ""}`,
+  });
+  const allocated = plan.allocated;
+  const previewAdd = useMemo(() => {
+    if (!setup || hoveredId === null || allocated.has(hoveredId)) return undefined;
+    return new Set(pathTo(graph, allocated, setup, hoveredId) ?? []);
+  }, [graph, setup, allocated, hoveredId]);
+  const previewCut = useMemo(() => {
+    if (!setup || hoveredId === null || !allocated.has(hoveredId)) return undefined;
+    return new Set(release(graph, allocated, setup, hoveredId).removed);
+  }, [graph, setup, allocated, hoveredId]);
+
+  /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
+  const toggle = (id: number) => {
+    if (allocated.has(id)) {
+      const { removed } = plan.release(id);
+      setNotice(
+        removed.length === 0
+          ? "This node is where your tree starts, so it stays."
+          : `Removed ${count(removed.length, "node")}, refunding ${count(removed.length, "point")}.`,
+      );
+      return;
+    }
+    const result = plan.allocate(id);
+    setNotice(result.ok ? `Allocated ${count(result.added.length, "node")}.` : result.reason);
+  };
   const found = useMemo(
     () => (tree ? searchNodes(tree.nodes, query, kinds) : []),
     [tree, query, kinds],
@@ -64,9 +120,10 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
     [found, query],
   );
   const byId = useMemo(() => new Map(tree?.nodes.map((n) => [n.id, n])), [tree]);
+  const classChoice = tree?.classes.find((c) => c.name === chosenClass);
   const onMap = useMemo(
-    () => [...allocated].filter((id) => byId.has(id)).length,
-    [allocated, byId],
+    () => [...characterSet].filter((id) => byId.has(id)).length,
+    [characterSet, byId],
   );
 
   // The character's class start, so that the map opens where its tree begins.
@@ -148,8 +205,93 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         focus={focus}
         start={start}
         onHover={setHoveredId}
-        onSelect={setSelectedId}
+        added={plan.added}
+        removed={plan.removed}
+        previewAdd={previewAdd}
+        previewCut={previewCut}
+        onSelect={(id) => {
+          setSelectedId(id);
+          if (id !== null) toggle(id);
+        }}
       />
+
+      <div className="flex flex-col gap-2">
+        {!character && (
+          <div className="flex flex-wrap gap-4">
+            <label className="flex flex-col gap-1">
+              Class
+              <select
+                className="border border-line bg-background p-2"
+                value={chosenClass}
+                onChange={(event) => {
+                  setChosenClass(event.target.value);
+                  setChosenAscendancy("");
+                }}
+              >
+                <option value="">Pick one</option>
+                {tree.classes.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {classChoice && (
+              <label className="flex flex-col gap-1">
+                Ascendancy
+                <select
+                  className="border border-line bg-background p-2"
+                  value={chosenAscendancy}
+                  onChange={(event) => setChosenAscendancy(event.target.value)}
+                >
+                  <option value="">None</option>
+                  {classChoice.ascendancies.flatMap((a) =>
+                    a.name ? [<option key={a.id}>{a.name}</option>] : [],
+                  )}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+        {setup ? (
+          <p data-testid="plan-summary">
+            Plan: +{plan.added.size}, −{plan.removed.size} against{" "}
+            {character ? "your character" : "an empty tree"} · {plan.points.main} main points
+            {plan.points.ascendancy > 0 ? `, ${plan.points.ascendancy} ascendancy` : ""}
+          </p>
+        ) : (
+          <p className="text-muted">Choose a class to plan for, then click nodes to allocate.</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={!plan.canUndo}
+            onClick={() => plan.undo()}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={!setup}
+            onClick={() => {
+              plan.reset();
+              setNotice("Plan reset.");
+            }}
+          >
+            {character ? "Reset to my character" : "Reset plan"}
+          </button>
+        </div>
+        <p
+          data-testid="plan-notice"
+          role="status"
+          aria-live="polite"
+          className="text-sm text-muted"
+        >
+          {notice || (plan.restarted ? "Your character changed, so the plan started again." : "")}
+        </p>
+      </div>
 
       <p className="text-sm text-muted">
         {character ? (
@@ -175,7 +317,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
               <p className="mb-2 text-sm text-muted">
                 <span>{KIND_LABEL[shown.kind]}</span>
                 {shown.ascendancy ? ` · Ascendancy ${shown.ascendancy}` : ""}
-                {character ? ` · ${allocated.has(shown.id) ? "Allocated" : "Not allocated"}` : ""}
+                {setup ? ` · ${allocated.has(shown.id) ? "Allocated" : "Not allocated"}` : ""}
               </p>
               {shown.stats.length > 0 ? (
                 <ul className="flex flex-col gap-1">
@@ -185,6 +327,17 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
                 </ul>
               ) : (
                 <p className="text-muted">No effect text.</p>
+              )}
+              {setup && (
+                <NodeActions
+                  reason={notAllocatableBecause(graph, setup, shown.id)}
+                  allocated={allocated.has(shown.id)}
+                  isRoot={setup.roots.includes(shown.id)}
+                  add={pathTo(graph, allocated, setup, shown.id)?.length ?? null}
+                  refund={release(graph, allocated, setup, shown.id).removed.length}
+                  onAllocate={() => toggle(shown.id)}
+                  onRemove={() => toggle(shown.id)}
+                />
               )}
             </>
           ) : (
@@ -215,5 +368,38 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         </ul>
       )}
     </div>
+  );
+}
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The buttons for the same action as a click, which keyboard and touch users can reach. */
+function NodeActions(props: {
+  reason: string | null;
+  allocated: boolean;
+  isRoot: boolean;
+  add: number | null;
+  refund: number;
+  onAllocate(): void;
+  onRemove(): void;
+}) {
+  if (props.reason) return <p className="mt-2 text-sm text-muted">{props.reason}</p>;
+  if (props.isRoot) return <p className="mt-2 text-sm text-muted">Your tree starts here.</p>;
+  if (props.allocated) {
+    return (
+      <button type="button" className="btn btn-quiet mt-2" onClick={props.onRemove}>
+        Remove (refunds {count(props.refund, "point")})
+      </button>
+    );
+  }
+  if (props.add === null) {
+    return (
+      <p className="mt-2 text-sm text-muted">Nothing you have allocated leads to this node.</p>
+    );
+  }
+  return (
+    <button type="button" className="btn btn-quiet mt-2" onClick={props.onAllocate}>
+      Allocate ({count(props.add, "point")})
+    </button>
   );
 }

@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildGraph,
+  connectedFromRoots,
+  notAllocatableBecause,
+  pathTo,
+  pointsUsed,
+  release,
+  setupFor,
+  type GraphNode,
+  type Setup,
+} from "./tree-allocation";
+
+const node = (id: number, links: number[], extra: Partial<GraphNode> = {}): GraphNode => ({
+  id,
+  kind: "small",
+  links,
+  ...extra,
+});
+
+/**
+ * 0 is our class start. The loop 1-2-3-5-4-1, a dead end 3-7, a blighted node 8, another class's
+ * start 9, our ascendancy A1 (start 10, node 11) and another, A2 (node 12), and a loose node 13.
+ */
+const graph = buildGraph([
+  node(0, [1], { kind: "small", classStart: [0] }),
+  node(1, [0, 2, 4, 10]),
+  node(2, [1, 3]),
+  node(3, [2, 5, 7]),
+  node(4, [1, 5]),
+  node(5, [4, 3]),
+  node(7, [3, 9]),
+  node(8, [], { blighted: true }),
+  node(9, [7], { classStart: [1] }),
+  node(10, [1, 11, 12], { kind: "ascendancy-start", ascendancy: "A1" }),
+  node(11, [10], { ascendancy: "A1" }),
+  node(12, [10], { ascendancy: "A2" }),
+  node(13, []),
+]);
+const setup: Setup = { classIndex: 0, ascendancy: "A1", roots: [0, 10] };
+const set = (...ids: number[]) => new Set([0, 10, ...ids]);
+const sorted = (ids: Iterable<number>) => [...ids].sort((a, b) => a - b);
+
+describe("pathTo", () => {
+  it("finds the shortest way from what is allocated", () => {
+    expect(pathTo(graph, set(), setup, 3)).toEqual([1, 2, 3]);
+    expect(pathTo(graph, set(1, 2), setup, 7)).toEqual([3, 7]);
+    expect(pathTo(graph, set(1), setup, 5)).toEqual([4, 5]);
+  });
+
+  it("needs nothing for a node that is already allocated", () => {
+    expect(pathTo(graph, set(1, 2), setup, 2)).toEqual([]);
+  });
+
+  it("will not allocate blighted nodes, other classes' starts or other ascendancies", () => {
+    expect(pathTo(graph, set(), setup, 8)).toBeNull();
+    expect(pathTo(graph, set(1, 2, 3, 7), setup, 9)).toBeNull();
+    expect(pathTo(graph, set(), setup, 12)).toBeNull();
+    expect(pathTo(graph, set(), setup, 11)).toEqual([11]);
+  });
+
+  it("does not run a path through a node it may not allocate", () => {
+    // 9 links 7 to nothing else, so nothing beyond it is reachable that way either.
+    const detour = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0, 9]),
+      node(9, [1, 2], { classStart: [1] }),
+      node(2, [9]),
+    ]);
+    expect(
+      pathTo(detour, new Set([0]), { classIndex: 0, ascendancy: null, roots: [0] }, 2),
+    ).toBeNull();
+  });
+
+  it("gives null for a node nothing connects to, and for an unknown id", () => {
+    expect(pathTo(graph, set(), setup, 13)).toBeNull();
+    expect(pathTo(graph, set(), setup, 999)).toBeNull();
+  });
+});
+
+describe("notAllocatableBecause", () => {
+  it("says why, in words", () => {
+    expect(notAllocatableBecause(graph, setup, 8)).toMatch(/cannot be allocated/i);
+    expect(notAllocatableBecause(graph, setup, 9)).toMatch(/another class/i);
+    expect(notAllocatableBecause(graph, setup, 12)).toMatch(/another ascendancy/i);
+    expect(notAllocatableBecause(graph, setup, 3)).toBeNull();
+    expect(notAllocatableBecause(graph, setup, 13)).toBeNull();
+  });
+});
+
+describe("release", () => {
+  it("removes the node and everything cut off from the roots", () => {
+    const result = release(graph, set(1, 2, 3, 7), setup, 2);
+    expect(sorted(result.removed)).toEqual([2, 3, 7]);
+    expect(sorted(result.allocated)).toEqual([0, 1, 10]);
+  });
+
+  it("keeps a node that another way still connects", () => {
+    const result = release(graph, set(1, 2, 3, 4, 5), setup, 2);
+    expect(result.removed).toEqual([2]);
+    expect(sorted(result.allocated)).toEqual([0, 1, 3, 4, 5, 10]);
+  });
+
+  it("keeps the ascendancy when main-tree nodes go, since its start is a root", () => {
+    const result = release(graph, set(1, 11), setup, 1);
+    expect(result.removed).toEqual([1]);
+    expect(result.allocated.has(11)).toBe(true);
+  });
+
+  it("never removes a root, and ignores a node that is not allocated", () => {
+    const start = set(1);
+    expect(release(graph, start, setup, 0)).toEqual({ allocated: start, removed: [] });
+    expect(release(graph, start, setup, 10).removed).toEqual([]);
+    expect(release(graph, start, setup, 5).removed).toEqual([]);
+  });
+});
+
+describe("pointsUsed", () => {
+  it("counts main-tree and ascendancy nodes, not the roots", () => {
+    expect(pointsUsed(graph, set(1, 2, 11), setup)).toEqual({ main: 2, ascendancy: 1 });
+    expect(pointsUsed(graph, set(), setup)).toEqual({ main: 0, ascendancy: 0 });
+  });
+});
+
+describe("connectedFromRoots", () => {
+  it("lists the allocated nodes reachable from the roots", () => {
+    expect(sorted(connectedFromRoots(graph, new Set([0, 1, 2, 5, 10]), setup))).toEqual([
+      0, 1, 2, 10,
+    ]);
+  });
+});
+
+describe("setupFor", () => {
+  const tree = {
+    classes: [
+      { name: "Marauder", ascendancies: [{ id: "A1", name: "Warbringer" }] },
+      { name: "Ranger", ascendancies: [] },
+    ],
+    nodes: [
+      { id: 0, kind: "small", links: [], classStart: [0] },
+      { id: 1, kind: "small", links: [], classStart: [1] },
+      { id: 10, kind: "ascendancy-start", links: [], ascendancy: "A1" },
+    ],
+  };
+
+  it("finds the class start and the ascendancy start", () => {
+    expect(setupFor(tree, "Marauder", "Warbringer")).toEqual({
+      classIndex: 0,
+      ascendancy: "A1",
+      roots: [0, 10],
+    });
+    expect(setupFor(tree, "Ranger", null)).toEqual({ classIndex: 1, ascendancy: null, roots: [1] });
+  });
+
+  it("gives null for an unknown class, and ignores an unknown ascendancy", () => {
+    expect(setupFor(tree, "Nobody", null)).toBeNull();
+    expect(setupFor(tree, null, null)).toBeNull();
+    expect(setupFor(tree, "Marauder", "Nothing")?.ascendancy).toBeNull();
+  });
+});

@@ -128,6 +128,43 @@ describe("paintTree", () => {
     expect(calls.filter((c) => c.op === "fillText").length).toBeLessThanOrEqual(80);
   });
 
+  it("marks what the plan added with a ring and a plus, so colour is not the only sign", () => {
+    const plain = recorder();
+    paintTree(plain.ctx, { ...base, allocated: new Set([1]) });
+    const planned = recorder();
+    paintTree(planned.ctx, { ...base, allocated: new Set([1]), added: new Set([1]) });
+
+    expect(count(planned.calls, "arc")).toBe(count(plain.calls, "arc") + 1);
+    // The plus is two short strokes.
+    expect(count(planned.calls, "lineTo")).toBe(count(plain.calls, "lineTo") + 2);
+  });
+
+  it("marks what the plan removed from the character with a dashed ring and a cross", () => {
+    const plain = recorder();
+    paintTree(plain.ctx, base);
+    const cut = recorder();
+    paintTree(cut.ctx, { ...base, removed: new Set([1]) });
+
+    expect(
+      cut.calls.some((c) => c.op === "setLineDash" && (c.args[0] as number[]).length > 0),
+    ).toBe(true);
+    expect(count(cut.calls, "arc")).toBe(count(plain.calls, "arc") + 1);
+    expect(count(cut.calls, "lineTo")).toBe(count(plain.calls, "lineTo") + 2);
+    // The dash is turned off again for what follows.
+    const last = cut.calls.filter((c) => c.op === "setLineDash").at(-1);
+    expect(last?.args[0]).toEqual([]);
+  });
+
+  it("previews a path, and what a removal would cut, with dashed rings", () => {
+    const plain = recorder();
+    paintTree(plain.ctx, base);
+    const preview = recorder();
+    paintTree(preview.ctx, { ...base, previewAdd: new Set([1, 2]), previewCut: new Set([3]) });
+
+    expect(count(preview.calls, "arc")).toBe(count(plain.calls, "arc") + 3);
+    expect(preview.calls.some((c) => c.op === "arc" && c.stroke === "#ee6a5f")).toBe(true);
+  });
+
   it("outlines the selected and the hovered node", () => {
     const none = recorder();
     paintTree(none.ctx, base);
