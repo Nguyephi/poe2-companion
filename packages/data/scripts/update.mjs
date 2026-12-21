@@ -67,11 +67,12 @@ const parseObject = (data, what) => {
   }
   return parsed;
 };
-const items = validateBaseItems(trimBaseItems(parseObject(bytes, "base items")));
-
 const modBytes = await get(MODS_SOURCE);
 await writeFile(`${rawDir}/mods.min.json`, modBytes);
-const mods = validateLocalMods(trimLocalMods(parseObject(modBytes, "mods")));
+const rawMods = parseObject(modBytes, "mods");
+const mods = validateLocalMods(trimLocalMods(rawMods));
+// The base items read their hidden implicits (the Crone Knife's 25% cold) from the raw mods.
+const items = validateBaseItems(trimBaseItems(parseObject(bytes, "base items"), rawMods));
 
 // One base item per line keeps a patch's diff readable.
 const lines = (list) => `[\n${list.map((entry) => JSON.stringify(entry)).join(",\n")}\n]\n`;
