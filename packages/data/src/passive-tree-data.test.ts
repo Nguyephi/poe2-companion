@@ -25,7 +25,15 @@ describe("the passive tree snapshot", () => {
   });
 
   it("keeps stat text free of the game's tag markup", () => {
-    const text = passiveTree.nodes.flatMap((node) => node.stats).join("\n");
-    expect(text).not.toMatch(/\[[A-Za-z]+\||\|[A-Za-z ]+\]/);
+    const text = passiveTree.nodes.flatMap((node) => [node.name, ...node.stats]);
+    expect(text.filter((line) => /[[\]<>{}]/.test(line))).toEqual([]);
+    expect(passiveTree.nodes.flatMap((node) => node.stats).filter((line) => line === "")).toEqual(
+      [],
+    );
+  });
+
+  it("has no node linked to itself, and its blighted anoint nodes have no links", () => {
+    expect(passiveTree.nodes.filter((node) => node.links.includes(node.id))).toEqual([]);
+    for (const node of passiveTree.nodes.filter((n) => n.blighted)) expect(node.links).toEqual([]);
   });
 });

@@ -28,7 +28,9 @@ describe("the passive tree against a real PoB2 build", () => {
       }
     }
 
-    // Allocated nodes are reachable from the class start through allocated nodes (plus the start).
-    expect([...ids].filter((id) => !seen.has(id)).length).toBeLessThan(ids.size / 4);
+    // Every allocated node is reached from the class start through allocated nodes. The ascendancy
+    // is entered through its own start node, which PoB lists too.
+    const unreached = [...ids].filter((id) => !seen.has(id));
+    expect(unreached.filter((id) => !passiveNode(id)?.ascendancy)).toEqual([]);
   });
 });

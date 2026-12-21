@@ -70,7 +70,15 @@ const parseObject = (data, what) => {
   }
   return parsed;
 };
-const treeTag = patch.split(".").slice(0, 3).join(".");
+// Pinned per patch, so a later patch never silently pairs new data with an old tree.
+const TREE_TAGS = { "1.0.0.5.3": "1.0.0" };
+const treeTag = TREE_TAGS[patch];
+if (!treeTag) {
+  console.error(
+    `No passive tree tag is known for patch ${patch}. Add it to TREE_TAGS in scripts/update.mjs after checking ${TREE_REPO}'s releases.`,
+  );
+  process.exit(1);
+}
 const TREE_SOURCE = `https://raw.githubusercontent.com/${TREE_REPO}/${treeTag}/data.json`;
 const treeBytes = await get(TREE_SOURCE);
 await writeFile(`${rawDir}/passive-tree.json`, treeBytes);

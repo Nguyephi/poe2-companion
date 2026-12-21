@@ -103,9 +103,50 @@ describe("cleanStat", () => {
     expect(cleanStat("10% increased [Melee] Damage")).toBe("10% increased Melee Damage");
     expect(cleanStat("no tags")).toBe("no tags");
   });
+
+  it("unwraps the <underline>{Skill} markup of a granted skill", () => {
+    expect(cleanStat("Grants Skill: <underline>{Scapegoat}")).toBe("Grants Skill: Scapegoat");
+  });
 });
 
 describe("trimPassiveTree", () => {
+  it("cleans markup in names too", () => {
+    const source = raw();
+    source.nodes["3"].name = "[SinisterJewelSockets|Sinister] [Jewel] Socket";
+    const tree = trimPassiveTree(source);
+    expect(must(tree.nodes.find((node) => node.id === 3)).name).toBe("Sinister Jewel Socket");
+  });
+
+  it("drops a node's link to itself and its blank stat lines", () => {
+    const source = raw();
+    source.nodes["3"].out = ["3", "4"];
+    source.nodes["3"].in = ["1", "3"];
+    source.nodes["4"].stats = ["First\n\nSecond"];
+    const tree = trimPassiveTree(source);
+    expect(must(tree.nodes.find((node) => node.id === 3)).links).toEqual([1, 4]);
+    expect(must(tree.nodes.find((node) => node.id === 4)).stats).toEqual(["First", "Second"]);
+  });
+
+  it("marks nodes that cannot be allocated from the main tree, and hidden links", () => {
+    const source = raw();
+    Object.assign(source.nodes["4"], { isBlighted: true, hideConnection: true });
+    const node = must(trimPassiveTree(source).nodes.find((n) => n.id === 4));
+    expect(node.blighted).toBe(true);
+    expect(node.hideLinks).toBe(true);
+  });
+
+  it("fails loudly when links are not a list", () => {
+    const source = raw();
+    (source.nodes["3"] as { out: unknown }).out = "4";
+    expect(() => trimPassiveTree(source)).toThrow(/links/);
+  });
+
+  it("fails loudly on a class with no attributes", () => {
+    const source = raw();
+    delete (source.classes[0] as { base_str?: number }).base_str;
+    expect(() => trimPassiveTree(source)).toThrow(/class/);
+  });
+
   it("drops the root and keeps the nodes by id, with clean stat lines", () => {
     const tree = trimPassiveTree(raw());
 
@@ -249,6 +290,30 @@ describe("validatePassiveTree", () => {
     const outside = good();
     must(outside.nodes[0]).x = 1e6;
     expect(() => validatePassiveTree(outside)).toThrow(/bounds|position/);
+  });
+
+  it("rejects self-links, bad attributes, a non-text ascendancy and unsorted links", () => {
+    const self = good();
+    must(self.nodes.find((node) => node.id === 3)).links = [3, 4];
+    expect(() => validatePassiveTree(self)).toThrow(/itself|link/);
+
+    const attributes = good();
+    (must(attributes.nodes.find((node) => node.id === 3)) as { attributes: unknown }).attributes = {
+      str: "x",
+    };
+    expect(() => validatePassiveTree(attributes)).toThrow(/attributes/);
+
+    const ascendancy = good();
+    (must(ascendancy.nodes[0]) as { ascendancy: unknown }).ascendancy = 5;
+    expect(() => validatePassiveTree(ascendancy)).toThrow(/ascendancy/);
+
+    const unsorted = good();
+    must(unsorted.nodes.find((node) => node.id === 3)).links = [4, 1];
+    expect(() => validatePassiveTree(unsorted)).toThrow(/sorted|order/);
+
+    const stat = good();
+    (must(stat.classes[0]) as { str: number }).str = Number.NaN;
+    expect(() => validatePassiveTree(stat)).toThrow(/class/);
   });
 
   it("rejects a class start that names no class, and a tree with no nodes", () => {

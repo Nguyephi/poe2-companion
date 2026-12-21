@@ -30,6 +30,13 @@ export interface PassiveNode {
   ascendancy?: string;
   /** Indexes into `classes` that start here. */
   classStart?: number[];
+  /**
+   * Delirium anoint nodes and Sinister sockets: in the export but linked to nothing, so they
+   * cannot be allocated from the tree.
+   */
+  blighted?: true;
+  /** The export hides the links of this node in the game; a viewer should not draw them. */
+  hideLinks?: true;
   /** Attributes the node grants. */
   attributes?: { str: number; dex: number; int: number };
 }
@@ -58,9 +65,16 @@ function check(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Passive tree: ${message}`);
 }
 
-/** "+5 to [Life|Life] and [Energy Shield]" -> "+5 to Life and Energy Shield". */
+/**
+ * "+5 to [Life|Life] and [Energy Shield]" -> "+5 to Life and Energy Shield", and
+ * "Grants Skill: <underline>{Scapegoat}" -> "Grants Skill: Scapegoat".
+ */
 export const cleanStat = (text: string): string =>
-  text.replace(/\[([^\]|]*)\|([^\]]*)\]/g, "$2").replace(/\[([^\]]*)\]/g, "$1");
+  text
+    .replace(/\[([^\]|]*)\|([^\]]*)\]/g, "$2")
+    .replace(/\[([^\]]*)\]/g, "$1")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\{([^}]*)\}/g, "$1");
 
 function kindOf(node: Raw): NodeKind {
   if (node.isKeystone) return "keystone";
@@ -85,7 +99,7 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
   }
   const link = (from: number, to: unknown) => {
     const target = Number(to);
-    if (to === "root") return; // The export's own anchor, not a node.
+    if (to === "root" || target === from) return; // The export's own anchor, and a self-link.
     check(ids.has(target), `node ${from} links to ${String(to)}, which does not exist`);
     links.get(from)?.add(target);
     links.get(target)?.add(from);
@@ -98,15 +112,17 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
     const id = node.skill as number;
     check(isNumber(node.x) && isNumber(node.y), `node ${id} has no position`);
     check(typeof node.name === "string", `node ${id} has no name`);
-    for (const to of [...((node.out as unknown[]) ?? []), ...((node.in as unknown[]) ?? [])])
-      link(id, to);
+    check(Array.isArray(node.out) && Array.isArray(node.in), `node ${id}: links are not a list`);
+    for (const to of [...node.out, ...node.in] as unknown[]) link(id, to);
     const stats = ((node.stats as unknown[]) ?? []).flatMap((text) => {
       check(typeof text === "string", `node ${id} has a stat that is not text`);
-      return cleanStat(text).split("\n");
+      return cleanStat(text)
+        .split("\n")
+        .filter((line) => line.trim() !== "");
     });
     const out: PassiveNode = {
       id,
-      name: node.name,
+      name: cleanStat(node.name),
       stats,
       kind: kindOf(node),
       x: node.x,
@@ -119,6 +135,8 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
     const dex = Number(node.grantedDexterity ?? 0);
     const int = Number(node.grantedIntelligence ?? 0);
     if (str || dex || int) out.attributes = { str, dex, int };
+    if (node.isBlighted) out.blighted = true;
+    if (node.hideConnection) out.hideLinks = true;
     nodes.push(out);
   }
   for (const node of nodes) node.links = [...(links.get(node.id) ?? [])].sort((a, b) => a - b);
@@ -134,11 +152,13 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
       );
       return { id: ascendancy.id, name: ascendancy.name };
     });
+    const { base_str: str, base_dex: dex, base_int: int } = entry;
+    check([str, dex, int].every(isNumber), `class ${entry.name}: bad attributes`);
     return {
       name: entry.name,
-      str: Number(entry.base_str),
-      dex: Number(entry.base_dex),
-      int: Number(entry.base_int),
+      str: str as number,
+      dex: dex as number,
+      int: int as number,
       ascendancies,
     };
   });
@@ -190,12 +210,35 @@ export function validatePassiveTree(data: unknown): PassiveTree {
         node.y <= (maxY as number),
       `node ${id}: position outside the bounds`,
     );
-    check(Array.isArray(node.links), `node ${id}: bad links`);
-    for (const to of node.links as unknown[]) {
-      const other = isNumber(to) ? byId.get(to) : undefined;
+    check(Array.isArray(node.links) && node.links.every(isNumber), `node ${id}: bad links`);
+    const linked = node.links as number[];
+    check(
+      linked.every((to, at) => at === 0 || (linked[at - 1] as number) < to),
+      `node ${id}: links are not sorted`,
+    );
+    for (const to of linked) {
+      check(to !== id, `node ${id}: linked to itself`);
+      const other = byId.get(to);
       check(other !== undefined, `node ${id}: link to a node that does not exist`);
-      check((other.links as number[]).includes(id), `node ${id}: link to ${to} is one-way`);
+      check(
+        Array.isArray(other.links) && other.links.includes(id),
+        `node ${id}: link to ${to} is one-way`,
+      );
     }
+    check(
+      node.ascendancy === undefined || typeof node.ascendancy === "string",
+      `node ${id}: bad ascendancy`,
+    );
+    const grant = node.attributes;
+    check(
+      grant === undefined || (isRecord(grant) && [grant.str, grant.dex, grant.int].every(isNumber)),
+      `node ${id}: bad attributes`,
+    );
+    check(
+      (node.blighted === undefined || node.blighted === true) &&
+        (node.hideLinks === undefined || node.hideLinks === true),
+      `node ${id}: bad flag`,
+    );
     if (node.classStart !== undefined) {
       check(
         Array.isArray(node.classStart) &&
@@ -210,6 +253,7 @@ export function validatePassiveTree(data: unknown): PassiveTree {
   for (const entry of data.classes) {
     check(isRecord(entry) && typeof entry.name === "string", "a class has no name");
     check(Array.isArray(entry.ascendancies), `${entry.name}: no ascendancies list`);
+    check([entry.str, entry.dex, entry.int].every(isNumber), `class ${entry.name}: bad attributes`);
   }
   return data as unknown as PassiveTree;
 }
