@@ -7,6 +7,7 @@ import {
   isLocalLine,
   itemClassOf,
   localMods,
+  weaponBase,
 } from "./index";
 import snapshot from "../data/1.0.0.5.3/base-items.json";
 
@@ -95,5 +96,61 @@ describe("localMods", () => {
   it("is a small list of rollable gear mods", () => {
     expect(localMods.length).toBeGreaterThan(100);
     expect(localMods.every((mod) => mod.stats.some((s) => s.id.startsWith("local_")))).toBe(true);
+  });
+});
+
+describe("weaponBase", () => {
+  it("gives a plain weapon base its numbers and nothing hidden", () => {
+    expect(weaponBase("Skinning Knife")).toEqual({
+      physicalMin: 8,
+      physicalMax: 21,
+      criticalHitChance: 1400,
+      attackTime: 588,
+      baseDamageAs: {},
+      addedBase: {},
+    });
+  });
+
+  it("gives the Crone Knife its hidden 25% cold (the Carrion Stinger's base)", () => {
+    expect(weaponBase("Crone Knife")).toEqual({
+      physicalMin: 6,
+      physicalMax: 13,
+      criticalHitChance: 1700,
+      attackTime: 556,
+      baseDamageAs: { cold: 25 },
+      addedBase: {},
+    });
+  });
+
+  it("gives nothing for a name with differing variants, an armour base or an unknown name", () => {
+    expect(baseItemVariants("Runemastered Torment Club").length).toBeGreaterThan(1);
+    expect(weaponBase("Runemastered Torment Club")).toBeUndefined();
+    expect(weaponBase("Guarded Helm")).toBeUndefined();
+    expect(weaponBase("Nonexistent")).toBeUndefined();
+  });
+});
+
+describe("weaponBase with hidden added damage", () => {
+  it("gives the Cultist Bow its hidden added chaos damage", () => {
+    expect(weaponBase("Cultist Bow")?.addedBase).toEqual({ chaos: { min: 7, max: 19 } });
+  });
+
+  it("keeps a minimum of 0, several types, and a count of 43 bases with hidden damage", () => {
+    expect(weaponBase("Runeforged Sturdy Crossbow")?.addedBase).toEqual({
+      lightning: { min: 0, max: 67 },
+    });
+    expect(weaponBase("Runeforged Crescent Quarterstaff")?.baseDamageAs).toEqual({
+      cold: 50,
+      lightning: 50,
+    });
+    expect((snapshot as { hiddenDamage?: unknown }[]).filter((b) => b.hiddenDamage)).toHaveLength(
+      43,
+    );
+  });
+
+  it("returns copies, not the snapshot's own objects", () => {
+    const first = weaponBase("Crone Knife");
+    if (first) first.baseDamageAs.cold = 99;
+    expect(weaponBase("Crone Knife")?.baseDamageAs).toEqual({ cold: 25 });
   });
 });

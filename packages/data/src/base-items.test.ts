@@ -222,3 +222,107 @@ describe("validateBaseItems", () => {
     expect(() => validateBaseItems(data)).toThrow();
   });
 });
+
+describe("hidden weapon damage on a base (the Crone Knife's 25% cold)", () => {
+  const mods = {
+    DaggerImplicitColdDamage1: {
+      stats: [{ id: "local_weapon_implicit_hidden_%_base_damage_is_cold", min: 25, max: 25 }],
+    },
+    ImplicitAddedLightning1: {
+      stats: [
+        { id: "local_weapon_implicit_hidden_added_minimum_lightning_damage", min: 2, max: 2 },
+        { id: "local_weapon_implicit_hidden_added_maximum_lightning_damage", min: 9, max: 9 },
+      ],
+    },
+    DaggerImplicitLifeOnKill1: { stats: [{ id: "life_gained_on_kill", min: 8, max: 12 }] },
+  };
+
+  it("reads the share of base damage that is another type", () => {
+    const [item] = trimBaseItems(
+      { "Metadata/a": raw({ name: "Crone Knife", implicits: ["DaggerImplicitColdDamage1"] }) },
+      mods,
+    );
+    expect(item?.hiddenDamage).toEqual({ asPercent: { cold: 25 }, added: {} });
+  });
+
+  it("reads hidden added damage as a range", () => {
+    const [item] = trimBaseItems(
+      { "Metadata/a": raw({ name: "Storm Dagger", implicits: ["ImplicitAddedLightning1"] }) },
+      mods,
+    );
+    expect(item?.hiddenDamage).toEqual({
+      asPercent: {},
+      added: { lightning: { min: 2, max: 9 } },
+    });
+  });
+
+  it("leaves the field out when there is nothing hidden, or no mod data was given", () => {
+    const withLife = raw({ name: "Skinning Knife", implicits: ["DaggerImplicitLifeOnKill1"] });
+    expect(trimBaseItems({ "Metadata/a": withLife }, mods)[0]).not.toHaveProperty("hiddenDamage");
+    const knife = raw({ name: "Crone Knife", implicits: ["DaggerImplicitColdDamage1"] });
+    expect(trimBaseItems({ "Metadata/a": knife })[0]).not.toHaveProperty("hiddenDamage");
+  });
+
+  it("is checked by the validator", () => {
+    const good: BaseItem = {
+      name: "Crone Knife",
+      itemClass: "Daggers",
+      dropLevel: 1,
+      requirements: { level: 1, str: 0, dex: 0, int: 0 },
+      implicits: [],
+      properties: {},
+      hiddenDamage: { asPercent: { cold: 25 }, added: {} },
+    };
+    expect(validateBaseItems([good])).toHaveLength(1);
+    const bad = { ...good, hiddenDamage: { asPercent: { cold: "25" }, added: {} } };
+    expect(() => validateBaseItems([bad])).toThrow(/hidden/);
+    const badType = { ...good, hiddenDamage: { asPercent: { physical: 5 }, added: {} } };
+    expect(() => validateBaseItems([badType])).toThrow(/hidden/);
+  });
+});
+
+describe("hidden weapon damage the trimmer does not understand", () => {
+  const knife = (stats: { id: string; min: number; max: number }[]) =>
+    trimBaseItems({ "Metadata/a": raw({ implicits: ["X"] }) }, { X: { stats } });
+  const id = (rest: string) => `local_weapon_implicit_hidden_${rest}`;
+
+  it.each([
+    ["an unknown type", [{ id: id("%_base_damage_is_physical"), min: 5, max: 5 }]],
+    ["an unknown kind", [{ id: id("something_else"), min: 5, max: 5 }]],
+    ["differing min and max", [{ id: id("%_base_damage_is_cold"), min: 5, max: 6 }]],
+    ["half an added range", [{ id: id("added_minimum_chaos_damage"), min: 1, max: 1 }]],
+  ])("throws for %s", (_label, stats) => {
+    expect(() => knife(stats)).toThrow(/Hidden weapon stat/);
+  });
+
+  it("throws when a type is given twice", () => {
+    const stat = { id: id("%_base_damage_is_cold"), min: 5, max: 5 };
+    expect(() => knife([stat, stat])).toThrow(/given twice/);
+  });
+
+  it("keeps a minimum of 0 in an added range", () => {
+    const [item] = knife([
+      { id: id("added_minimum_lightning_damage"), min: 0, max: 0 },
+      { id: id("added_maximum_lightning_damage"), min: 67, max: 67 },
+    ]);
+    expect(item?.hiddenDamage?.added).toEqual({ lightning: { min: 0, max: 67 } });
+  });
+
+  it("is checked by the validator for a backwards or empty range", () => {
+    const base = {
+      name: "x",
+      itemClass: "Daggers",
+      dropLevel: 1,
+      requirements: { level: 1, str: 0, dex: 0, int: 0 },
+      implicits: [],
+      properties: {},
+    };
+    const backwards = {
+      ...base,
+      hiddenDamage: { asPercent: {}, added: { cold: { min: 9, max: 2 } } },
+    };
+    const empty = { ...base, hiddenDamage: { asPercent: {}, added: {} } };
+    expect(() => validateBaseItems([backwards])).toThrow(/hidden/);
+    expect(() => validateBaseItems([empty])).toThrow(/hidden/);
+  });
+});
