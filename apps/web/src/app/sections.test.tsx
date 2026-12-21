@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HelperProvider } from "@/components/helper-provider";
+import { Providers } from "@/test/providers";
 import { FakeSocket, open, socket } from "@/test/fake-helper";
 import BuildsPage from "./builds/page";
 import SettingsPage from "./settings/page";
@@ -26,7 +26,7 @@ describe("Settings page", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const show = () => render(<SettingsPage />, { wrapper: HelperProvider });
+  const show = () => render(<SettingsPage />, { wrapper: Providers });
   const section = (name: string) => screen.getByRole("region", { name });
 
   it("has a Desktop helper section with the live status, how to run it and the notes", () => {

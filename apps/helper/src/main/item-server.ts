@@ -1,10 +1,11 @@
 /**
- * Sends captured items to the companion app open in a normal browser. A send-only WebSocket server,
- * reachable from this computer only, that accepts only the companion app's pages.
+ * Sends captured items and the latest PoB2 build to the companion app open in a normal browser. A
+ * send-only WebSocket server, reachable from this computer only, that accepts only the companion
+ * app's pages.
  *
  * The Origin check stops other websites, since browsers always send their real Origin. It does not
  * stop other programs on this computer, which can send any Origin; they can read captured item text
- * and nothing else.
+ * and the latest PoB2 build (a file they could read anyway), and nothing else.
  */
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -18,11 +19,24 @@ const MAX_CLIENTS = 16;
 const MAX_BUFFERED = 1024 * 1024;
 const CLOSE_FRAME = Buffer.from([0x88, 0x00]);
 
+/** The latest build saved in PoB2: its file name without .xml, save time (ISO 8601) and XML. */
+export interface BuildMessage {
+  type: "build";
+  name: string;
+  savedAt: string;
+  xml: string;
+}
+
 export interface ItemServer {
   port: number;
   address: string;
   /** Returns how many clients the message was sent to. */
   broadcast(message: unknown): number;
+  /**
+   * Sends the latest PoB2 build to every client and remembers it, so that a page that connects
+   * later gets it at once. Returns how many clients it was sent to.
+   */
+  setBuild(message: BuildMessage): number;
   close(): Promise<void>;
 }
 
@@ -51,6 +65,8 @@ export function startItemServer({
   appUrl: string;
 }): Promise<ItemServer> {
   const clients = new Set<Duplex>();
+  /** The latest build, ready to send, for clients that connect later. */
+  let buildFrame: Buffer | null = null;
   const server = createServer((_request, response) => response.writeHead(403).end());
 
   server.on("upgrade", (request, socket) => {
@@ -75,6 +91,7 @@ export function startItemServer({
         `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
     );
     clients.add(socket);
+    if (buildFrame) socket.write(buildFrame);
     socket.on("close", () => clients.delete(socket));
     socket.on("end", () => socket.end());
     // Nothing is expected from the client except a close frame.
@@ -90,20 +107,24 @@ export function startItemServer({
       // Without a listener, a later server error would crash the helper.
       server.on("error", (error) => console.error("Item server error:", error));
       const address = server.address() as AddressInfo;
+      const sendFrame = (frame: Buffer) => {
+        let sent = 0;
+        for (const client of clients) {
+          if (client.writableLength > MAX_BUFFERED) client.destroy();
+          else if (client.writable) {
+            client.write(frame);
+            sent++;
+          }
+        }
+        return sent;
+      };
       resolve({
         port: address.port,
         address: address.address,
-        broadcast(message) {
-          const frame = textFrame(JSON.stringify(message));
-          let sent = 0;
-          for (const client of clients) {
-            if (client.writableLength > MAX_BUFFERED) client.destroy();
-            else if (client.writable) {
-              client.write(frame);
-              sent++;
-            }
-          }
-          return sent;
+        broadcast: (message) => sendFrame(textFrame(JSON.stringify(message))),
+        setBuild({ name, savedAt, xml }) {
+          buildFrame = textFrame(JSON.stringify({ type: "build", name, savedAt, xml }));
+          return sendFrame(buildFrame);
         },
         close() {
           for (const client of clients) client.destroy();

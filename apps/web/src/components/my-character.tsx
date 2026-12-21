@@ -67,7 +67,7 @@ function ImportForm({ onDone, onCancel }: { onDone(): void; onCancel?: () => voi
 export function MyCharacter() {
   const { character, remove } = useCharacter();
   const [replacing, setReplacing] = useState(false);
-  const { build, importedAt } = character ?? {};
+  const { build, importedAt, source } = character ?? {};
 
   const facts = build
     ? [
@@ -104,7 +104,9 @@ export function MyCharacter() {
             <Equipment equipped={build.equipped} />
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted">
-                {`Imported on ${new Date(importedAt).toLocaleDateString(undefined, { dateStyle: "long" })}`}
+                {source?.kind === "pob2-sync"
+                  ? `Synced from PoB2: ${source.name}, saved ${new Date(source.savedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+                  : `Imported on ${new Date(importedAt).toLocaleDateString(undefined, { dateStyle: "long" })}`}
               </p>
               <p className="flex gap-3">
                 <button type="button" className="btn btn-quiet" onClick={() => setReplacing(true)}>

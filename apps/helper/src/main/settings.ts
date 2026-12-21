@@ -5,16 +5,19 @@ export interface Settings {
   appUrl: string;
   /** Local port the web app connects to for captured items. */
   port: number;
+  /** PoB2's builds folder, read-only. Empty means find it automatically. */
+  pobFolder: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   hotkey: "F8",
   appUrl: "http://localhost:3000",
   port: 47321,
+  pobFolder: "",
 };
 
 /** Saved with the settings, so that files from before it can be told apart and migrated. */
-const VERSION = 3;
+const VERSION = 4;
 /** The default of each older settings version; a file still holding it moves to the new default. */
 const OLD_DEFAULT_HOTKEY_BY_VERSION = new Map<number, string>([
   [1, "Alt+D"], // files without a version count as 1
@@ -58,8 +61,21 @@ function appOrigin(appUrl: string): string | null {
   }
 }
 
+const MAX_PATH = 260;
+
+/**
+ * An absolute Windows folder path: a drive letter (C:\ or C:/) or a UNC share (\\server\share).
+ * It is only ever read from, never run, and need not exist.
+ */
+export function isWindowsFolderPath(path: string): boolean {
+  if (path.length > MAX_PATH) return false;
+  // Control characters, and characters Windows does not allow in names (this also rules out \\?\).
+  if (/[\u0000-\u001f\u007f<>"|?*]/.test(path)) return false;
+  return /^[a-zA-Z]:[\\/]/.test(path) || /^\\\\[^\\/:]+\\[^\\/:]+/.test(path);
+}
+
 /** Returns a message for the user, or null if the settings are fine. */
-export function validateSettings({ hotkey, appUrl, port }: Settings): string | null {
+export function validateSettings({ hotkey, appUrl, port, pobFolder }: Settings): string | null {
   const normalised = normaliseHotkey(hotkey);
   if (!normalised)
     return "Use a modifier plus a letter or number (such as Ctrl+Shift+F), or an F key.";
@@ -71,6 +87,9 @@ export function validateSettings({ hotkey, appUrl, port }: Settings): string | n
   if (!appOrigin(appUrl)) return "Use an https address, or http on localhost.";
   if (!Number.isInteger(port) || port < 1024 || port > 65535) {
     return "Use a port between 1024 and 65535.";
+  }
+  if (pobFolder !== "" && !isWindowsFolderPath(pobFolder)) {
+    return "Leave the PoB2 folder empty, or use a full path such as C:\\Users\\you\\Documents\\Path of Building (PoE2)\\Builds.";
   }
   return null;
 }
@@ -93,6 +112,7 @@ export function readSettings(json: string | null): Settings {
   keep("hotkey");
   keep("appUrl");
   keep("port");
+  keep("pobFolder"); // files before version 4 have none, so they read as "" (automatic)
   const version = typeof saved.version === "number" ? saved.version : 1;
   if (version < VERSION && saved.hotkey === OLD_DEFAULT_HOTKEY_BY_VERSION.get(version)) {
     result.hotkey = DEFAULT_SETTINGS.hotkey;

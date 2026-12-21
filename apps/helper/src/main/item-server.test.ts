@@ -101,6 +101,66 @@ describe("item server", () => {
     }
   });
 
+  describe("PoB2 builds", () => {
+    const build = (name: string) => ({
+      type: "build" as const,
+      name,
+      savedAt: "2026-12-01T10:00:00.000Z",
+      xml: `<PathOfBuilding2>${name}</PathOfBuilding2>`,
+    });
+
+    it("sends the latest build to connected clients", async () => {
+      const running = await start();
+      const { messages, socket } = await connect(running.port);
+
+      expect(running.setBuild(build("A"))).toBe(1);
+
+      await expect.poll(() => messages.map((m) => JSON.parse(m) as unknown)).toEqual([build("A")]);
+      socket.close();
+    });
+
+    it("sends the remembered build to a client as soon as it connects", async () => {
+      const running = await start();
+      running.setBuild(build("A"));
+
+      const { messages, socket } = await connect(running.port);
+
+      await expect.poll(() => messages.map((m) => JSON.parse(m) as unknown)).toEqual([build("A")]);
+      socket.close();
+    });
+
+    it("remembers only the newest build", async () => {
+      const running = await start();
+      running.setBuild(build("A"));
+      running.setBuild(build("B"));
+
+      const { messages, socket } = await connect(running.port);
+
+      await expect.poll(() => messages.length).toBe(1);
+      expect(JSON.parse(messages[0] ?? "")).toEqual(build("B"));
+      socket.close();
+    });
+
+    it("sends nothing on connect when there is no build", async () => {
+      const running = await start();
+      const { messages, socket } = await connect(running.port);
+
+      running.broadcast({ n: 1 });
+
+      await expect.poll(() => messages.length).toBe(1);
+      expect(JSON.parse(messages[0] ?? "")).toEqual({ n: 1 });
+      socket.close();
+    });
+
+    it("still refuses other origins, and sends them nothing", async () => {
+      const running = await start();
+      running.setBuild(build("A"));
+
+      await expect(handshake(running.port, "https://evil.test")).resolves.toBe(403);
+      expect(running.setBuild(build("B"))).toBe(0);
+    });
+  });
+
   it("disconnects clients when closed", async () => {
     const running = await start();
     const { socket } = await connect(running.port);

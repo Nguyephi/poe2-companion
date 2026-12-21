@@ -30,6 +30,41 @@ describe("validateSettings", () => {
   );
 });
 
+describe("pobFolder", () => {
+  it.each([
+    "",
+    String.raw`C:\Users\me\OneDrive\Documents\Path of Building (PoE2)\Builds`,
+    "D:/Games/PoB/",
+    "e:\\",
+    String.raw`\\nas\share\builds`,
+  ])("accepts %j", (pobFolder) => {
+    expect(validateSettings({ ...DEFAULT_SETTINGS, pobFolder })).toBeNull();
+  });
+
+  it.each([
+    "Builds",
+    String.raw`\Builds`,
+    "/builds",
+    "C:Builds",
+    String.raw`\\server`,
+    String.raw`\\?\C:\x`,
+    "C:\\bad\u0000name",
+    "C:\\new\nline",
+    "C:\\a<b",
+    "C:\\a|b",
+    "file:///C:/x",
+    "C:\\" + "x".repeat(258),
+  ])("rejects %j", (pobFolder) => {
+    expect(validateSettings({ ...DEFAULT_SETTINGS, pobFolder })).not.toBeNull();
+  });
+
+  it("allows up to 260 characters", () => {
+    expect(
+      validateSettings({ ...DEFAULT_SETTINGS, pobFolder: "C:\\" + "x".repeat(257) }),
+    ).toBeNull();
+  });
+});
+
 it.each([80, 70000, 5000.5, Number.NaN])("rejects the port %j", (port) => {
   expect(validateSettings({ ...DEFAULT_SETTINGS, port })).not.toBeNull();
 });
@@ -88,14 +123,18 @@ describe("readSettings", () => {
   });
 
   it("does not touch a file from a newer version", () => {
-    expect(readSettings('{"version":4,"hotkey":"Ctrl+D"}').hotkey).toBe("Ctrl+D");
+    expect(readSettings('{"version":5,"hotkey":"Ctrl+D"}').hotkey).toBe("Ctrl+D");
+  });
+
+  it("keeps Ctrl+D in a version 3 file (the move to F8 was for versions below 3)", () => {
+    expect(readSettings('{"version":3,"hotkey":"Ctrl+D"}').hotkey).toBe("Ctrl+D");
   });
 
   it("keeps Ctrl+D when it was chosen after the change", () => {
     const saved = serializeSettings({ ...DEFAULT_SETTINGS, hotkey: "Ctrl+D" });
 
     expect(readSettings(saved).hotkey).toBe("Ctrl+D");
-    expect(JSON.parse(saved)).toMatchObject({ version: 3 });
+    expect(JSON.parse(saved)).toMatchObject({ version: 4 });
   });
 
   it("keeps Alt+D when it was chosen after the change", () => {
@@ -119,8 +158,33 @@ describe("readSettings", () => {
       port: 47321,
     });
 
-    expect(Object.keys(readSettings(old)).sort()).toEqual(["appUrl", "hotkey", "port"]);
-    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(["appUrl", "hotkey", "port"]);
+    const keys = ["appUrl", "hotkey", "pobFolder", "port"];
+    expect(Object.keys(readSettings(old)).sort()).toEqual(keys);
+    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(keys);
+  });
+
+  it("reads a version 3 file without a PoB2 folder as automatic, keeping its values", () => {
+    const old = JSON.stringify({
+      version: 3,
+      hotkey: "Ctrl+Shift+F",
+      appUrl: "http://localhost:3000",
+      port: 5000,
+    });
+
+    const read = readSettings(old);
+
+    expect(read).toEqual({ ...DEFAULT_SETTINGS, hotkey: "Ctrl+Shift+F", port: 5000 });
+    expect(read.pobFolder).toBe("");
+    expect(JSON.parse(serializeSettings(read))).toMatchObject({ version: 4, pobFolder: "" });
+  });
+
+  it("keeps a valid PoB2 folder and drops an invalid one", () => {
+    const folder = String.raw`D:\PoB\Builds`;
+    expect(
+      readSettings(serializeSettings({ ...DEFAULT_SETTINGS, pobFolder: folder })).pobFolder,
+    ).toBe(folder);
+    expect(readSettings(JSON.stringify({ version: 4, pobFolder: "relative" })).pobFolder).toBe("");
+    expect(readSettings('{"version":4,"pobFolder":5}').pobFolder).toBe("");
   });
 
   it("keeps the valid values", () => {

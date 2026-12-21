@@ -35,14 +35,37 @@ function itemText(data: unknown): string | null {
   }
 }
 
+export interface HelperBuild {
+  name: string;
+  savedAt: string;
+  xml: string;
+}
+
+function buildOf(data: unknown): HelperBuild | null {
+  try {
+    const message = JSON.parse(String(data)) as Record<string, unknown> | null;
+    if (message?.type !== "build") return null;
+    const { name, savedAt, xml } = message;
+    if (typeof name !== "string" || typeof savedAt !== "string" || typeof xml !== "string")
+      return null;
+    return Number.isNaN(Date.parse(savedAt)) ? null : { name, savedAt, xml };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Calls `onItem` for each item the desktop helper captures, and reports whether it is reachable.
  * The items come over a WebSocket to this computer (127.0.0.1 only), opened when the page loads
  * and retried quietly with growing gaps until the helper answers.
  */
-export function useHelperFeed(onItem: (text: string) => void): boolean {
+export function useHelperFeed(
+  onItem: (text: string) => void,
+  onBuild: (build: HelperBuild) => void = () => undefined,
+): boolean {
   const [connected, setConnected] = useState(false);
   const receive = useEffectEvent(onItem);
+  const receiveBuild = useEffectEvent(onBuild);
 
   useEffect(() => {
     let socket: WebSocket;
@@ -58,7 +81,9 @@ export function useHelperFeed(onItem: (text: string) => void): boolean {
       };
       socket.onmessage = (event) => {
         const text = itemText(event.data);
-        if (text !== null) receive(text);
+        if (text !== null) return receive(text);
+        const build = buildOf(event.data);
+        if (build) receiveBuild(build);
       };
       socket.onclose = () => {
         if (stopped) return;

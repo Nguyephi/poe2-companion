@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import { createCaptureStore, NO_CAPTURES, type Capture } from "@/lib/capture-store";
+import { useCharacter } from "./character-provider";
 import { useHelperFeed } from "@/lib/use-helper-feed";
 
 interface Helper {
@@ -25,10 +26,11 @@ export function HelperProvider({ children }: { children: React.ReactNode }) {
   const [shownId, show] = useState<string | null>(null);
 
   // Only updates what is on the page: it never takes focus or brings the tab forward.
+  const { importBuild } = useCharacter();
   const connected = useHelperFeed((text) => {
     const capture = store.add(text);
     if (capture) show(capture.fingerprint);
-  });
+  }, importBuild);
 
   const helper = useMemo(
     () => ({
