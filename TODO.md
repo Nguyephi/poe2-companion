@@ -19,7 +19,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 
 - [x] Mod data (RePoE `mods`) in `packages/data`, so local lines can be told from global ones (needed for weapon stats) `[feat/data-mods]`
 - [x] Passive tree data (GGG export, trimmed) in `packages/data`, `@poe2/data/passive-tree` `[feat/data-passive-tree]`
-- [ ] Tree viewer with a game-style search filter on `/tree`
+- [x] Tree viewer with a game-style search filter on `/tree` `[feat/tree-viewer]`
 - [ ] Allocate and deallocate nodes, path to a node
 - [ ] Engine core (stat parser, ModDB) for live stat numbers
 - [ ] Prompt box: what you want from the build, highlighted path to spend points (server-side Claude, tags only)

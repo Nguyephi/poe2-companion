@@ -4,12 +4,8 @@ import { Providers } from "@/test/providers";
 import { FakeSocket, open, socket } from "@/test/fake-helper";
 import BuildsPage from "./builds/page";
 import SettingsPage from "./settings/page";
-import TreePage from "./tree/page";
 
-describe.each([
-  ["Builds", BuildsPage],
-  ["Passive tree", TreePage],
-])("%s page", (name, Page) => {
+describe.each([["Builds", BuildsPage]])("%s page", (name, Page) => {
   it("is marked as coming soon", () => {
     render(<Page />);
 

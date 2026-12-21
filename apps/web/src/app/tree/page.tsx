@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/coming-soon";
+import { PageHeading } from "@/components/page-heading";
+import { PassiveTreeViewer } from "@/components/passive-tree";
 
 export const metadata: Metadata = { title: "Passive tree" };
 
 export default function TreePage() {
   return (
-    <ComingSoon
-      title="Passive tree"
-      summary="Plan your passives on the full tree."
-      plans={[
-        "Draw the tree from the official export, with pan and zoom.",
-        "Allocate and remove nodes, and highlight the nodes a build uses.",
-        "Show your stats changing as you go, and export a .build file for the in-game planner.",
-      ]}
-    />
+    <>
+      <PageHeading title="Passive tree">
+        The whole tree. Search for what you want and the matching nodes light up; drag to move and
+        scroll to zoom. Your character&apos;s allocated nodes are drawn in gold.
+      </PageHeading>
+      <PassiveTreeViewer />
+    </>
   );
 }
