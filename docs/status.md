@@ -6,23 +6,23 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Phases 0-5 done: plan, repo (private, GitHub), CLAUDE.md, roadmap, lint/format, tests, CI.
 - Done and merged: item parser (`packages/items`, PR #6), legal footer (PR #5).
 - Done and merged: desktop helper (PR #7).
-- Done and merged: overlay removal and a simpler `/item` (PR #8, commit `7d837a0`), tested in game on 2026-12-20. There is no overlay, one configurable hotkey (then Alt+Shift+D, now Ctrl+D by default), and `/item` auto-connects to the helper.
+- Done and merged: overlay removal and a simpler `/item` (PR #8, commit `7d837a0`), tested in game on 2026-12-20. There is no overlay, one configurable hotkey (then Alt+Shift+D, then Ctrl+D, now F8 by default), and `/item` auto-connects to the helper.
 - Done and merged: UI shell (PRs #13-#15): theme, header, Home, Loot appraisal at `/loot` (`/item` redirects), Desktop helper section in Settings (`/helper` redirects), "coming soon" pages, one shared helper connection, last 10 items kept for the tab, in-game look from our own CSS. The Build view/editor page is still to come.
 - Done and merged: PoB2 build code import (PR #16, `[feat/pob-import]`).
 - Done: My character card on Home (PR #17, `[feat/character-home]`) and comparison on the Loot appraisal (PR #18, PR #19): a Compare button shows the equipped item beside the new one. Shared stats are green (better than the other item) or red (worse) with the difference, read from each card's own side, other stats gray. Better or worse comes from a small hand-written table until the engine knows.
 - Done and merged: base item data in `packages/data` (PR #20): 1,858 equippable bases for patch 1.0.0.5.3 (class in the game's names, requirements, weapon damage, critical chance, attack time, armour), typed loader (`baseItem`, `baseItemVariants`, `itemClassOf`), `pnpm data:update <patch>`.
 - Done and merged: comparison colours read from each card's own side (PR #21). All of the above is on `main`; no PR is open.
-- Not yet tried in game by the user: Ctrl+D on a ring (Compare button, green/red/gray) and on the worn helmet (should say Equipped).
+- Not yet tried in game by the user: the hotkey (F8) on a ring (Compare button, green/red/gray) and on the worn helmet (should say Equipped).
 - Branch protection on `main`: optional (GitHub free plan may not enforce it on private repos).
 - Hosting: not deployed. Vercel asked for payment; deferred. Work locally with `pnpm dev`.
 
 ## Desktop helper, intended behaviour
-- One hotkey: **Ctrl+D** by default (configurable). Saved settings keep whatever hotkey they hold. Hover an item in game (inventory, stash, vendor, ground), press it.
+- One hotkey: **F8** by default (configurable; Ctrl+D was the default until 2026-12-20 but D is a movement key, so it moved the character out of the stash). Settings files from before version 3 that hold Alt+D or Ctrl+D move to F8; any other saved hotkey is kept. Hover an item in game (inventory, stash, vendor, ground), press it.
 - The helper sends exactly one Ctrl+Alt+C to the game, reads the clipboard, restores the user's clipboard, parses the item, and pushes it over a local WebSocket (127.0.0.1 only, origin-checked).
 - The browser tab already open at `/loot` updates in place: the captured item's breakdown replaces the shown one, and it joins a "Recent items" list (last 10). No reload, no focus change. No paste box.
 - **No overlay window, ever.** The user explicitly does not want any window popping up over the game. The only helper window is settings, opened from the tray.
 - `/loot` connects to the helper on load with no user action (127.0.0.1 only), retries quietly with backoff (3 s doubling to 30 s), and shows "Helper connected" or "Helper not running. Start it from the tray".
-- Unversioned settings files with the very first default, Alt+D, move to the current default on load. No other hotkey exists.
+- Settings versions: a file still holding its own version's default (v1 Alt+D, v2 Ctrl+D) moves to F8 on load; a hotkey chosen by the user is kept.
 - Each capture logs its steps to the helper terminal for debugging.
 - Testing tip: quit the old helper from the tray (and end leftover Electron processes) before restarting `pnpm helper:dev`.
 
@@ -36,7 +36,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - **Helper also writes** (later): in-game `.build` file to `Documents\My Games\Path of Exile 2\BuildPlanner`, and a build-tuned `.filter` loot filter.
 
 ## Follow-up
-- Holding Ctrl and tapping D does not re-fire after the first capture, because the copy keystroke releases Ctrl. Consider a no-modifier default such as F8.
+- F8 is now the default (no modifier, so the copy keystroke no longer releases a held Ctrl). A held F8 can still fire twice until the no-repeat flag is solved (below).
 - Low-severity clipboard issues from the final PR #10 review (not fixed):
   - If restoring the clipboard fails and the text-only fallback fails too, the helper's marker text is left on the clipboard.
   - If a full restore fails while the clipboard held an image or files, the fallback empties it.
@@ -47,7 +47,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - The four low-severity helper issues from the PR #8 review are fixed.
   - Hotkey latency: events closer than 280 ms count as one held key, and deliberate presses further apart always capture. A press during a capture runs right after it (the wait is not cut short, so a slow game copy is still cleaned up). There is one focus check (run alongside the clipboard save), the clipboard is polled every 5 ms for the first 250 ms, and every capture log line shows `[+N ms]` since the press.
   - An item whose text is already on the clipboard is captured. When the clipboard holds item text, the helper writes a marker first, and any other text is the change. Other clipboards are left untouched unless something new arrives.
-  - Default hotkey is Ctrl+D. It is registered system-wide while the helper runs, so browsers (bookmark) and editors lose Ctrl+D even when the game is not focused.
+  - Default hotkey was Ctrl+D (now F8, see above). It is registered system-wide while the helper runs, so another program loses that key even when the game is not focused.
   - `/item` has no beep or alert checkbox. Recent items are de-duplicated by `itemFingerprint` (from `@poe2/items`).
 - To check in game, with the new timing logs:
   - How long the game's copy takes.

@@ -31,8 +31,8 @@ export function DesktopHelper() {
           </li>
           <li>Keep this site open in a browser tab, on any page.</li>
           <li>
-            With Path of Exile 2 focused, hover an item and press <Keys combo="Ctrl+D" />. It shows
-            in the{" "}
+            With Path of Exile 2 focused, hover an item and press <Keys combo="F8" />. It shows in
+            the{" "}
             <Link href="/loot" className="text-gold underline underline-offset-4">
               loot appraisal
             </Link>
@@ -43,8 +43,8 @@ export function DesktopHelper() {
         <h3 className="mt-6 mb-3 text-lg font-semibold">Good to know</h3>
         <ul className="flex max-w-prose list-disc flex-col gap-2 pl-5 marker:text-gold">
           <li>
-            Ctrl+D is the default. To change the hotkey or port, open Settings from the
-            helper&apos;s tray icon.
+            F8 is the default. To change the hotkey or port, open Settings from the helper&apos;s
+            tray icon.
           </li>
           <li>While the helper runs, its hotkey does nothing else in other programs.</li>
           <li>Each press sends one copy command to the game, then puts your clipboard back.</li>

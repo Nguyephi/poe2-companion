@@ -15,7 +15,7 @@ pnpm helper:dev   # the helper, in another
 ```
 The first run downloads Electron. Open http://localhost:3000/loot: it connects to the helper on its
 own and shows "Helper connected". With Path of Exile 2 focused, hover an item and press
-**Ctrl+D**: the item's breakdown replaces the one on the page, without a reload and without
+**F8**: the item's breakdown replaces the one on the page, without a reload and without
 bringing the browser forward. The helper sends one
 Ctrl+Alt+C per press, only when the game is focused, and puts your clipboard back. Each step is
 logged in the helper's terminal.
