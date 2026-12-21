@@ -32,6 +32,11 @@
       <label>Capture hotkey <input name="hotkey" required /></label>
       <label>Companion app URL <input name="appUrl" type="url" required /></label>
       <label>Local port <input name="port" type="number" min="1024" max="65535" required /></label>
+      <label
+        >PoB2 builds folder (leave empty for Documents\Path of Building (PoE2)\Builds)
+        <input name="pobFolder" maxlength="260" spellcheck="false" />
+        <small>A folder on a local drive. Network shares and whole drives are not allowed.</small>
+      </label>
       <button>Save</button>
       <p role="status"></p>
       <small

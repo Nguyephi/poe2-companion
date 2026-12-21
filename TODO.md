@@ -18,8 +18,10 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] `pnpm data:update <patch>` script and docs in CLAUDE.md `[feat/data-update-script]`
 
 - [x] Mod data (RePoE `mods`) in `packages/data`, so local lines can be told from global ones (needed for weapon stats) `[feat/data-mods]`
-- [ ] Weapon stats: `weaponStats(item, base)` in `packages/engine`, golden test against the in-game Victory Impaler and Carrion Stinger copies; the user merges `[feat/weapon-stats]`
-- [ ] Equipped items get their class from base data; weapon lines (physical, elemental, crit, attacks per second) in the comparison; Talismans slot `[feat/compare-weapon-stats]`
+- [x] Weapon stats: `weaponStats(item, base)` in `packages/engine`, golden test against the in-game Victory Impaler and Carrion Stinger copies; the user merges `[feat/weapon-stats]`
+- [x] Equipped items get their class from base data; weapon lines (physical, elemental, crit, attacks per second) in the comparison; Talismans slot `[feat/compare-weapon-stats]`
+- [ ] PoB2 sync: the helper reads the newest saved build from PoB2's Builds folder (read-only) and the Home card follows it `[feat/pob2-sync]`
+- [ ] Equipped Gear page (`/character`) `[feat/equipped-gear-page]`
 
 ## M3a. Item text parser (parallel with M1)
 - [x] Collect user item samples as fixtures in `packages/items/fixtures/` `[test/item-fixtures]`

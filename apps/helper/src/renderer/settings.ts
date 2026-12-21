@@ -14,6 +14,7 @@ void api.get().then((settings) => {
   field("hotkey").value = settings.hotkey;
   field("appUrl").value = settings.appUrl;
   field("port").value = String(settings.port);
+  field("pobFolder").value = settings.pobFolder;
 });
 
 form?.addEventListener("submit", (event) => {
@@ -22,6 +23,7 @@ form?.addEventListener("submit", (event) => {
     hotkey: field("hotkey").value,
     appUrl: field("appUrl").value,
     port: Number(field("port").value),
+    pobFolder: field("pobFolder").value,
   };
   void api.save(next).then((error) => {
     if (status) status.textContent = error ?? "Saved.";

@@ -17,7 +17,9 @@ import { snapshotClipboard } from "./clipboard";
 import { sendCopyKeystroke } from "./copy-keystroke";
 import { watchGameWindow } from "./game-window";
 import { registerOnlyHotkey, restoreHotkey } from "./hotkey";
-import { startItemServer, type ItemServer } from "./item-server";
+import { startItemServer, type BuildMessage, type ItemServer } from "./item-server";
+import { findBuildsFolder, latestBuild, nodePobFs, type PobBuild } from "./pob-builds";
+import { nodeWatch, watchPobBuilds, type PobWatcher } from "./pob-watch";
 import { readSettings, serializeSettings, validateSettings } from "./settings";
 import type { Settings } from "./settings";
 
@@ -27,6 +29,10 @@ let settings: Settings;
 let tray: Tray;
 let settingsWindow: BrowserWindow | null = null;
 let server: ItemServer | null = null;
+let pobWatcher: PobWatcher | null = null;
+/** The latest PoB2 build, kept so a restarted server can hand it to pages that connect. */
+let build: BuildMessage | null = null;
+let buildLabel = "PoB2 build: looking…";
 
 const log = (message: string) => console.log(`[helper] ${message}`);
 const notify = (title: string, content: string) => {
@@ -51,6 +57,7 @@ async function restartServer(): Promise<string | null> {
   server = null;
   try {
     server = await startItemServer(settings);
+    if (build) server.setBuild(build);
     return null;
   } catch {
     return `Port ${settings.port} cannot be used. Choose another in Settings.`;
@@ -62,7 +69,7 @@ function openSettings() {
   if (settingsWindow) return settingsWindow.focus();
   settingsWindow = new BrowserWindow({
     width: 440,
-    height: 420,
+    height: 500,
     title: "POE2 Companion settings",
     autoHideMenuBar: true,
     webPreferences: {
@@ -80,6 +87,50 @@ function openSettings() {
   else void settingsWindow.loadFile(join(__dirname, "../renderer/index.html"));
 }
 
+function updateTrayMenu() {
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      // A single & would underline the next letter in a Windows menu.
+      { label: buildLabel.replaceAll("&", "&&"), enabled: false },
+      { type: "separator" },
+      { label: "Settings", click: openSettings },
+      { type: "separator" },
+      { label: "Quit", click: () => app.quit() },
+    ]),
+  );
+}
+
+/** PoB2's builds folder, read-only: the helper setting, else the Builds folder in Documents. */
+const buildsFolder = () =>
+  findBuildsFolder({ documents: app.getPath("documents"), override: settings.pobFolder });
+
+function onPobBuild(latest: PobBuild | null) {
+  if (latest) {
+    build = { type: "build", name: latest.name, savedAt: latest.savedAt, xml: latest.xml };
+    server?.setBuild(build);
+    buildLabel = `PoB2 build: ${latest.name} (saved ${new Date(latest.savedAt).toLocaleString()})`;
+    log(`PoB2 build: ${latest.name}, saved ${latest.savedAt}`);
+  } else {
+    // A page keeps the last build it got; the helper does not take it back.
+    buildLabel = "PoB2 build: none found";
+  }
+  updateTrayMenu();
+}
+
+/**
+ * Starts the watcher, or moves it to the current folder. Synchronous on purpose: with no await in
+ * between, overlapping calls cannot create two watchers or leave it on an older folder.
+ */
+function startPobWatcher() {
+  const folder = buildsFolder();
+  if (pobWatcher) return pobWatcher.restart(folder);
+  pobWatcher = watchPobBuilds(folder, onPobBuild, {
+    watch: nodeWatch,
+    latestBuild: (path) => latestBuild(path, nodePobFs),
+    log,
+  });
+}
+
 /** Registers the capture hotkey. Returns a message for the user if Windows refuses it. */
 const registerHotkey = (capture: () => void) =>
   registerOnlyHotkey(globalShortcut, settings.hotkey, capture);
@@ -90,6 +141,7 @@ async function start() {
   app.on("will-quit", () => {
     globalShortcut.unregisterAll();
     gameWindow.stop();
+    pobWatcher?.stop();
     void server?.close();
   });
 
@@ -130,6 +182,7 @@ async function start() {
       hotkey: String(next.hotkey).trim(),
       appUrl: String(next.appUrl).trim(),
       port: Number(next.port),
+      pobFolder: String(next.pobFolder ?? "").trim(),
     };
     const invalid = validateSettings(candidate);
     if (invalid) return invalid;
@@ -155,24 +208,24 @@ async function start() {
       }
     }
     writeFileSync(settingsFile(), serializeSettings(settings));
+    if (previous.pobFolder !== settings.pobFolder) {
+      buildLabel = "PoB2 build: looking…";
+      updateTrayMenu();
+      startPobWatcher();
+    }
     return null;
   });
 
   tray = new Tray(nativeImage.createFromPath(join(__dirname, "../../resources/tray.png")));
   tray.setToolTip("POE2 Companion helper");
   tray.on("double-click", openSettings);
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "Settings", click: openSettings },
-      { type: "separator" },
-      { label: "Quit", click: () => app.quit() },
-    ]),
-  );
+  updateTrayMenu();
 
   const taken = registerHotkey(onHotkey);
   if (taken) notify("Hotkey not registered", taken);
   const failed = await restartServer();
   if (failed) notify("Browser connection unavailable", failed);
+  startPobWatcher();
   log(
     `ready. Capture hotkey: ${taken ? "not registered" : settings.hotkey}. Port: ${settings.port}`,
   );

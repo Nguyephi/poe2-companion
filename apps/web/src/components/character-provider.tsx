@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState, useSyncExternalStore } from "react";
-import { createCharacterStore, type Character } from "@/lib/character-store";
+import { createCharacterStore, type Character, type SyncedBuild } from "@/lib/character-store";
 
 interface CharacterState {
   character: Character | null;
   /** Rejects with a message for the user. */
   importCode(code: string): Promise<void>;
+  /** Takes a build the desktop helper read from PoB2. */
+  importBuild(build: SyncedBuild): void;
   remove(): void;
 }
 
@@ -18,7 +20,12 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
   // Empty while prerendering: the server has nothing stored.
   const character = useSyncExternalStore(store.subscribe, store.get, () => null);
   const state = useMemo(
-    () => ({ character, importCode: store.import, remove: store.remove }),
+    () => ({
+      character,
+      importCode: store.import,
+      importBuild: store.importBuild,
+      remove: store.remove,
+    }),
     [character, store],
   );
 
