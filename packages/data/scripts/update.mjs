@@ -13,10 +13,13 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { trimBaseItems, validateBaseItems } from "../src/base-items.ts";
 import { trimLocalMods, validateLocalMods } from "../src/mods.ts";
+import { trimPassiveTree, validatePassiveTree } from "../src/passive-tree.ts";
 
 const INDEX = "https://repoe-fork.github.io/poe2/";
 const SOURCE = `${INDEX}base_items.min.json`;
 const MODS_SOURCE = `${INDEX}mods.min.json`;
+// GGG's own export of the passive tree, tagged per release ("1.0.0" for patch 1.0.0.5.3).
+const TREE_REPO = "grindinggear/poe2-skilltree-export";
 const USER_AGENT =
   "poe2-companion-data-update (https://github.com/Nguyephi/poe2-companion; fetches game data once per patch)";
 
@@ -67,6 +70,11 @@ const parseObject = (data, what) => {
   }
   return parsed;
 };
+const treeTag = patch.split(".").slice(0, 3).join(".");
+const TREE_SOURCE = `https://raw.githubusercontent.com/${TREE_REPO}/${treeTag}/data.json`;
+const treeBytes = await get(TREE_SOURCE);
+await writeFile(`${rawDir}/passive-tree.json`, treeBytes);
+const tree = validatePassiveTree(trimPassiveTree(parseObject(treeBytes, "passive tree")));
 const modBytes = await get(MODS_SOURCE);
 await writeFile(`${rawDir}/mods.min.json`, modBytes);
 const rawMods = parseObject(modBytes, "mods");
@@ -78,6 +86,8 @@ const items = validateBaseItems(trimBaseItems(parseObject(bytes, "base items"), 
 const lines = (list) => `[\n${list.map((entry) => JSON.stringify(entry)).join(",\n")}\n]\n`;
 const body = lines(items);
 const modsBody = lines(mods);
+// One node per line, so a patch's diff stays readable.
+const treeBody = `{\n"classes": ${JSON.stringify(tree.classes)},\n"bounds": ${JSON.stringify(tree.bounds)},\n"nodes": [\n${tree.nodes.map((node) => JSON.stringify(node)).join(",\n")}\n]\n}\n`;
 const manifest = `${JSON.stringify(
   {
     patch,
@@ -95,10 +105,17 @@ const manifest = `${JSON.stringify(
         bytes: modBytes.length,
         sha256: sha256(modBytes),
       },
+      {
+        name: `GGG passive tree export (${TREE_REPO}, tag ${treeTag})`,
+        url: TREE_SOURCE,
+        bytes: treeBytes.length,
+        sha256: sha256(treeBytes),
+      },
     ],
     files: [
       { path: "base-items.json", count: items.length, sha256: sha256(body) },
       { path: "mods.json", count: mods.length, sha256: sha256(modsBody) },
+      { path: "passive-tree.json", count: tree.nodes.length, sha256: sha256(treeBody) },
     ],
   },
   null,
@@ -110,9 +127,11 @@ await mkdir(outDir, { recursive: true });
 await writeFile(`${outDir}/base-items.json.tmp`, body);
 await writeFile(`${outDir}/manifest.json.tmp`, manifest);
 await writeFile(`${outDir}/mods.json.tmp`, modsBody);
+await writeFile(`${outDir}/passive-tree.json.tmp`, treeBody);
+await rename(`${outDir}/passive-tree.json.tmp`, `${outDir}/passive-tree.json`);
 await rename(`${outDir}/mods.json.tmp`, `${outDir}/mods.json`);
 await rename(`${outDir}/base-items.json.tmp`, `${outDir}/base-items.json`);
 await rename(`${outDir}/manifest.json.tmp`, `${outDir}/manifest.json`);
 console.log(
-  `${items.length} base items and ${mods.length} local mods for ${patch} written to data/${patch}/`,
+  `${items.length} base items, ${mods.length} local mods and ${tree.nodes.length} passive nodes for ${patch} written to data/${patch}/`,
 );

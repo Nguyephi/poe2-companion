@@ -18,6 +18,11 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] `pnpm data:update <patch>` script and docs in CLAUDE.md `[feat/data-update-script]`
 
 - [x] Mod data (RePoE `mods`) in `packages/data`, so local lines can be told from global ones (needed for weapon stats) `[feat/data-mods]`
+- [x] Passive tree data (GGG export, trimmed) in `packages/data`, `@poe2/data/passive-tree` `[feat/data-passive-tree]`
+- [ ] Tree viewer with a game-style search filter on `/tree`
+- [ ] Allocate and deallocate nodes, path to a node
+- [ ] Engine core (stat parser, ModDB) for live stat numbers
+- [ ] Prompt box: what you want from the build, highlighted path to spend points (server-side Claude, tags only)
 - [x] Weapon stats: `weaponStats(item, base)` in `packages/engine`, golden test against the in-game Victory Impaler and Carrion Stinger copies; the user merges `[feat/weapon-stats]`
 - [x] Equipped items get their class from base data; weapon lines (physical, elemental, crit, attacks per second) in the comparison; Talismans slot `[feat/compare-weapon-stats]`
 - [ ] PoB2 sync: the helper reads the newest saved build from PoB2's Builds folder (read-only) and the Home card follows it `[feat/pob2-sync]`

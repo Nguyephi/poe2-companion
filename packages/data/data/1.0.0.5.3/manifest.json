@@ -13,6 +13,12 @@
       "url": "https://repoe-fork.github.io/poe2/mods.min.json",
       "bytes": 9625265,
       "sha256": "4ca69f94f02ea5257cf91410ebbe124638d439abb66a80a6e2cd53346adb51dc"
+    },
+    {
+      "name": "GGG passive tree export (grindinggear/poe2-skilltree-export, tag 1.0.0)",
+      "url": "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/1.0.0/data.json",
+      "bytes": 5332408,
+      "sha256": "765bcfa6f95d7361d8f0dbd820a38b32fe0a02ecf616bfbac75eba4b8e0f5966"
     }
   ],
   "files": [
@@ -25,6 +31,11 @@
       "path": "mods.json",
       "count": 438,
       "sha256": "0dbc89471e1adab07dd540952693cdd031550c668eb5df54eb239f88ba0aee95"
+    },
+    {
+      "path": "passive-tree.json",
+      "count": 5592,
+      "sha256": "846c16a04326628578dff1f47bb5618d09ea9a0687c0c0d4e062cefccdbf7a45"
     }
   ]
 }

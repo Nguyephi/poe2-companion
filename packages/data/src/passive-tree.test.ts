@@ -1,0 +1,261 @@
+import { describe, expect, it } from "vitest";
+import { cleanStat, trimPassiveTree, validatePassiveTree } from "./passive-tree";
+
+const must = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error("expected a value");
+  return value;
+};
+
+/** A tiny export in the official shape: a root, two class starts, a chain, an ascendancy. */
+const raw = () => ({
+  tree: "Default",
+  classes: [
+    {
+      name: "Marauder",
+      base_str: 15,
+      base_dex: 7,
+      base_int: 7,
+      ascendancies: [{ id: "Marauder1", name: "Warbringer" }],
+    },
+    {
+      name: "Ranger",
+      base_str: 7,
+      base_dex: 15,
+      base_int: 7,
+      ascendancies: [{ id: "Ranger2", name: null }],
+    },
+  ],
+  min_x: 0,
+  min_y: 0,
+  max_x: 10,
+  max_y: 10,
+  nodes: {
+    root: { group: 0, orbit: 0, orbitIndex: 0, out: ["1", "2"], in: [] },
+    "1": {
+      id: "start_m",
+      skill: 1,
+      name: "MARAUDER",
+      icon: "x.png",
+      stats: [],
+      classStartIndex: [0],
+      x: 0,
+      y: 0,
+      out: ["3"],
+      in: [],
+    },
+    "2": {
+      id: "start_r",
+      skill: 2,
+      name: "RANGER",
+      icon: "x.png",
+      stats: [],
+      classStartIndex: [1],
+      x: 50,
+      y: 0,
+      out: [],
+      in: [],
+    },
+    "3": {
+      id: "small1",
+      skill: 3,
+      name: "Life",
+      icon: "x.png",
+      stats: ["+5 to maximum [Life|Life]"],
+      x: 10,
+      y: 10,
+      out: ["4"],
+      in: ["1"],
+      grantedStrength: 5,
+    },
+    "4": {
+      id: "notable1",
+      skill: 4,
+      name: "Big Hit",
+      icon: "x.png",
+      isNotable: true,
+      stats: ["20% increased [Damage]\n10% increased [Melee] Damage"],
+      x: 20,
+      y: 20,
+      out: [],
+      in: ["3"],
+    },
+    "5": {
+      id: "AscendancyMarauder1Notable1",
+      skill: 5,
+      name: "Bring Down",
+      icon: "x.png",
+      isNotable: true,
+      ascendancyId: "Marauder1",
+      stats: ["Stuff"],
+      x: 90,
+      y: 90,
+      out: [],
+      in: [],
+    },
+  },
+});
+
+describe("cleanStat", () => {
+  it("keeps the shown word of a [Key|Shown] tag and unwraps a bare [Word]", () => {
+    expect(cleanStat("+5 to maximum [Life|Life] and [EnergyShield|Energy Shield]")).toBe(
+      "+5 to maximum Life and Energy Shield",
+    );
+    expect(cleanStat("10% increased [Melee] Damage")).toBe("10% increased Melee Damage");
+    expect(cleanStat("no tags")).toBe("no tags");
+  });
+});
+
+describe("trimPassiveTree", () => {
+  it("drops the root and keeps the nodes by id, with clean stat lines", () => {
+    const tree = trimPassiveTree(raw());
+
+    expect(tree.nodes.map((node) => node.id)).toEqual([1, 2, 3, 4, 5]);
+    const life = must(tree.nodes.find((node) => node.id === 3));
+    expect(life).toMatchObject({ name: "Life", kind: "small", x: 10, y: 10 });
+    expect(life.stats).toEqual(["+5 to maximum Life"]);
+    expect(life.attributes).toEqual({ str: 5, dex: 0, int: 0 });
+  });
+
+  it("splits a node's multi-line stat text into lines", () => {
+    const notable = must(trimPassiveTree(raw()).nodes.find((node) => node.id === 4));
+    expect(notable.kind).toBe("notable");
+    expect(notable.stats).toEqual(["20% increased Damage", "10% increased Melee Damage"]);
+  });
+
+  it("joins links both ways, sorted, and drops the root", () => {
+    const tree = trimPassiveTree(raw());
+    const links = (id: number) => must(tree.nodes.find((node) => node.id === id)).links;
+
+    expect(links(1)).toEqual([3]);
+    expect(links(3)).toEqual([1, 4]);
+    expect(links(4)).toEqual([3]);
+    expect(links(2)).toEqual([]);
+  });
+
+  it("marks class starts and ascendancy nodes, and lists classes with ascendancies", () => {
+    const tree = trimPassiveTree(raw());
+
+    expect(must(tree.nodes.find((node) => node.id === 1)).classStart).toEqual([0]);
+    expect(must(tree.nodes.find((node) => node.id === 5)).ascendancy).toBe("Marauder1");
+    expect(tree.classes[0]).toEqual({
+      name: "Marauder",
+      str: 15,
+      dex: 7,
+      int: 7,
+      ascendancies: [{ id: "Marauder1", name: "Warbringer" }],
+    });
+    expect(must(tree.classes[1]).ascendancies).toEqual([{ id: "Ranger2", name: null }]);
+    // From the nodes, not the export's own (here too small) min and max.
+    expect(tree.bounds).toEqual({ minX: 0, minY: 0, maxX: 90, maxY: 90 });
+  });
+
+  it("names each kind from the export's flags", () => {
+    const source = raw();
+    Object.assign(source.nodes, {
+      "6": {
+        id: "k",
+        skill: 6,
+        name: "K",
+        isKeystone: true,
+        stats: ["s"],
+        x: 1,
+        y: 1,
+        out: [],
+        in: [],
+      },
+      "7": {
+        id: "m",
+        skill: 7,
+        name: "M",
+        isMastery: true,
+        stats: [],
+        x: 2,
+        y: 2,
+        out: [],
+        in: [],
+      },
+      "8": {
+        id: "j",
+        skill: 8,
+        name: "J",
+        isJewelSocket: true,
+        stats: [],
+        x: 3,
+        y: 3,
+        out: [],
+        in: [],
+      },
+      "9": {
+        id: "a",
+        skill: 9,
+        name: "A",
+        isAscendancyStart: true,
+        ascendancyId: "Marauder1",
+        stats: [],
+        x: 4,
+        y: 4,
+        out: [],
+        in: [],
+      },
+    });
+    const kind = (id: number) =>
+      must(trimPassiveTree(source).nodes.find((node) => node.id === id)).kind;
+
+    expect([kind(6), kind(7), kind(8), kind(9)]).toEqual([
+      "keystone",
+      "mastery",
+      "socket",
+      "ascendancy-start",
+    ]);
+  });
+
+  it("fails loudly when a link points at a node that is not there", () => {
+    const source = raw();
+    source.nodes["3"].out = ["999"];
+    expect(() => trimPassiveTree(source)).toThrow(/999/);
+  });
+
+  it("fails loudly on a node without a position or with a duplicate id", () => {
+    const noPosition = raw();
+    delete (noPosition.nodes["3"] as { x?: number }).x;
+    expect(() => trimPassiveTree(noPosition)).toThrow(/position/);
+
+    const twice = raw();
+    twice.nodes["4"].skill = 3;
+    expect(() => trimPassiveTree(twice)).toThrow(/twice|key/);
+  });
+});
+
+describe("validatePassiveTree", () => {
+  const good = () => trimPassiveTree(raw());
+
+  it("accepts a trimmed tree", () => {
+    expect(validatePassiveTree(JSON.parse(JSON.stringify(good()))).nodes).toHaveLength(5);
+  });
+
+  it("rejects asymmetric links, unknown links, bad kinds and out-of-bounds positions", () => {
+    const asymmetric = good();
+    must(asymmetric.nodes.find((node) => node.id === 4)).links = [];
+    expect(() => validatePassiveTree(asymmetric)).toThrow(/link/);
+
+    const unknown = good();
+    must(unknown.nodes[0]).links = [77];
+    expect(() => validatePassiveTree(unknown)).toThrow(/link/);
+
+    const badKind = good();
+    (badKind.nodes[0] as { kind: string }).kind = "huge";
+    expect(() => validatePassiveTree(badKind)).toThrow(/kind/);
+
+    const outside = good();
+    must(outside.nodes[0]).x = 1e6;
+    expect(() => validatePassiveTree(outside)).toThrow(/bounds|position/);
+  });
+
+  it("rejects a class start that names no class, and a tree with no nodes", () => {
+    const badStart = good();
+    must(badStart.nodes[0]).classStart = [9];
+    expect(() => validatePassiveTree(badStart)).toThrow(/class/);
+    expect(() => validatePassiveTree({ classes: [], nodes: [], bounds: {} })).toThrow();
+    expect(() => validatePassiveTree(null)).toThrow();
+  });
+});
