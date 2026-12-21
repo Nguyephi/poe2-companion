@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import { sourceLabel } from "@/lib/synced-label";
 import { useWeaponLines, withLines } from "@/lib/use-weapon-lines";
 import { useCharacter } from "./character-provider";
 import { Equipment } from "./equipment";
@@ -34,8 +35,8 @@ export function CharacterGear() {
     return (
       <Panel>
         <p className="mb-3">
-          No character yet. Run the desktop helper and save a build in PoB2 and it appears here by
-          itself, or paste a PoB2 code on{" "}
+          No character yet. Run the desktop helper and save a build with your character&apos;s gear
+          in PoB2 and it appears here by itself, or paste a PoB2 code on{" "}
           <Link href="/" className="underline">
             Home
           </Link>
@@ -66,9 +67,7 @@ export function CharacterGear() {
       </dl>
       <Equipment equipped={equipped} />
       <p className="mt-5 text-sm text-muted">
-        {source.kind === "pob2-sync"
-          ? `Synced from PoB2: ${source.name}, saved ${new Date(source.savedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. It updates by itself when you save in PoB2, while the desktop helper runs.`
-          : `Imported on ${new Date(importedAt).toLocaleDateString(undefined, { dateStyle: "long" })}.`}
+        {`${sourceLabel(source, importedAt)}${source.kind === "pob2-sync" ? ". It updates by itself when you save in PoB2, while the desktop helper runs and this site is open." : "."}`}
       </p>
     </Panel>
   );

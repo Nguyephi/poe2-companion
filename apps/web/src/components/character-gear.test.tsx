@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CharacterPage from "@/app/character/page";
 import { POST } from "@/app/api/weapon-stats/route";
@@ -55,6 +55,18 @@ describe("Equipped gear page", () => {
 
     expect(await screen.findByText(/Synced from PoB2: DupeJr/)).toBeInTheDocument();
     expect(screen.getByText(/updates by itself/i)).toBeInTheDocument();
+
+    receive(
+      JSON.stringify({
+        type: "build",
+        name: "Second",
+        savedAt: "2026-12-20T14:00:00.000Z",
+        xml: SAMPLE_XML.replace("Pain Veil", "Grim Veil"),
+      }),
+    );
+
+    expect(await screen.findByText(/Synced from PoB2: Second/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Helmet: .*Grim Veil/ })).toBeInTheDocument();
   });
 
   it("shows the weapon lines PoB2 lacks on an equipped weapon's tooltip", async () => {
@@ -80,10 +92,14 @@ describe("Equipped gear page", () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it("still shows the gear when the weapon route fails", () => {
+  it("still shows the gear when the weapon route fails", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     storeSampleCharacter();
     show();
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /^Weapon 2: / }));
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    expect(screen.queryByText("Attacks per Second:")).not.toBeInTheDocument();
 
     expect(
       within(screen.getByRole("list", { name: "Equipped gear" })).getAllByRole("button"),
