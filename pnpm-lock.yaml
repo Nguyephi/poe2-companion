@@ -112,6 +112,12 @@ importers:
 
   packages/engine:
     devDependencies:
+      '@poe2/data':
+        specifier: workspace:*
+        version: link:../data
+      '@poe2/items':
+        specifier: workspace:*
+        version: link:../items
       typescript:
         specifier: ^5
         version: 5.9.3

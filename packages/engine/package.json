@@ -11,6 +11,8 @@
     "lint": "eslint ."
   },
   "devDependencies": {
+    "@poe2/data": "workspace:*",
+    "@poe2/items": "workspace:*",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

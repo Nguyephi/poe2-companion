@@ -17,3 +17,13 @@ export function applyModifiers(
   const more = moreMultipliers.reduce((a, m) => a * (1 + m / 100), 1);
   return (base + flat) * increased * more;
 }
+
+export {
+  weaponStats,
+  type DamageRange,
+  type DamageType,
+  type WeaponBase,
+  type WeaponItem,
+  type WeaponLine,
+  type WeaponStats,
+} from "./weapon-stats";

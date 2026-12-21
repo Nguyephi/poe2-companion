@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Only for the tests: @poe2/data (a dev dependency) imports its JSON snapshot.
+    "resolveJsonModule": true
+  },
   "include": ["src"]
 }
