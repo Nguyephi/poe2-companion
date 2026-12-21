@@ -31,6 +31,8 @@ export interface PaintState {
   previewAdd?: ReadonlySet<number>;
   /** What clicking the hovered node would remove. */
   previewCut?: ReadonlySet<number>;
+  /** Nodes the user keeps when the tree is filled. */
+  pinned?: ReadonlySet<number>;
 }
 
 // Our own palette, as in globals.css. Shape and size carry the kind; colour only adds to it.
@@ -72,7 +74,7 @@ function shape(ctx: CanvasRenderingContext2D, kind: SearchKind, x: number, y: nu
 /** Draws the whole tree for the current view. No state: the same input draws the same picture. */
 export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const { nodes, byId, view, size, dpr, allocated, matches, selectedId, hoveredId } = state;
-  const { added, removed, previewAdd, previewCut } = state;
+  const { added, removed, previewAdd, previewCut, pinned } = state;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
 
@@ -210,6 +212,18 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   mark(removed, CUT, true, "cross");
   mark(previewAdd, TEXT, true);
   mark(previewCut, CUT, true, "cross");
+
+  // A square around each node the user keeps: shape, not colour.
+  if (pinned && pinned.size > 0) {
+    ctx.strokeStyle = TEXT;
+    ctx.lineWidth = 2;
+    for (const id of pinned) {
+      const n = byId.get(id);
+      if (!n || !inView(n)) continue;
+      const r = radius(n) + 4;
+      ctx.strokeRect(sx(n) - r, sy(n) - r, r * 2, r * 2);
+    }
+  }
 
   // Names: notables and keystones when zoomed in; matches from further out.
   ctx.font = "12px system-ui, sans-serif";

@@ -165,6 +165,14 @@ describe("paintTree", () => {
     expect(preview.calls.some((c) => c.op === "arc" && c.stroke === "#ee6a5f")).toBe(true);
   });
 
+  it("marks a node the user keeps with a square, so it is not told by colour", () => {
+    const plain = recorder();
+    paintTree(plain.ctx, { ...base, allocated: new Set([1]) });
+    const kept = recorder();
+    paintTree(kept.ctx, { ...base, allocated: new Set([1]), pinned: new Set([1]) });
+    expect(count(kept.calls, "strokeRect")).toBe(count(plain.calls, "strokeRect") + 1);
+  });
+
   it("outlines the selected and the hovered node", () => {
     const none = recorder();
     paintTree(none.ctx, base);
