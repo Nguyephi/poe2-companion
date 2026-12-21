@@ -1,0 +1,92 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import CharacterPage from "@/app/character/page";
+import { POST } from "@/app/api/weapon-stats/route";
+import { FakeSocket, open, receive } from "@/test/fake-helper";
+import { SAMPLE_XML, storeSampleCharacter } from "@/test/pob";
+import { Providers } from "@/test/providers";
+import { forgetWeaponLines } from "@/lib/use-weapon-lines";
+
+beforeEach(() => {
+  forgetWeaponLines();
+  localStorage.clear();
+  FakeSocket.instances = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    POST(new Request(`http://localhost${url}`, init)),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const show = () => render(<CharacterPage />, { wrapper: Providers });
+
+describe("Equipped gear page", () => {
+  it("says what to do when there is no character yet", () => {
+    show();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Equipped gear" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Equipped gear" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Home/ })).toHaveAttribute("href", "/");
+    expect(screen.getByText(/desktop helper/i)).toBeInTheDocument();
+  });
+
+  it("shows the character: facts and the 13 equipped items", () => {
+    storeSampleCharacter();
+    show();
+
+    const list = screen.getByRole("list", { name: "Equipped gear" });
+    expect(within(list).getAllByRole("button")).toHaveLength(13);
+    expect(screen.getByText("Assassin")).toBeInTheDocument();
+    expect(screen.getByText("Level").nextElementSibling).toHaveTextContent("25");
+    expect(screen.getByText(/^Imported on /)).toBeInTheDocument();
+  });
+
+  it("says where a synced character came from and updates when PoB2 saves", async () => {
+    show();
+    open();
+    receive(
+      JSON.stringify({
+        type: "build",
+        name: "DupeJr",
+        savedAt: "2026-12-20T13:09:00.000Z",
+        xml: SAMPLE_XML,
+      }),
+    );
+
+    expect(await screen.findByText(/Synced from PoB2: DupeJr/)).toBeInTheDocument();
+    expect(screen.getByText(/updates by itself/i)).toBeInTheDocument();
+  });
+
+  it("shows the weapon lines PoB2 lacks on an equipped weapon's tooltip", async () => {
+    storeSampleCharacter();
+    show();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Weapon 2: / }));
+
+    const tip = await screen.findByRole("tooltip");
+    expect(await within(tip).findByText("Attacks per Second:")).toBeInTheDocument();
+    expect(within(tip).getByText("1.84")).toBeInTheDocument();
+    expect(within(tip).getByText("14.00%")).toBeInTheDocument();
+  });
+
+  it("asks for weapon lines only for weapons", () => {
+    const spy = vi.fn((url: string, init: RequestInit) =>
+      POST(new Request(`http://localhost${url}`, init)),
+    );
+    vi.stubGlobal("fetch", spy);
+    storeSampleCharacter();
+    show();
+
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("still shows the gear when the weapon route fails", () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    storeSampleCharacter();
+    show();
+
+    expect(
+      within(screen.getByRole("list", { name: "Equipped gear" })).getAllByRole("button"),
+    ).toHaveLength(13);
+  });
+});
