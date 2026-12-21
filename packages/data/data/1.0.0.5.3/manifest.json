@@ -1,12 +1,18 @@
 {
   "patch": "1.0.0.5.3",
-  "fetchedOn": "2026-12-20",
+  "fetchedOn": "2026-12-21",
   "sources": [
     {
       "name": "RePoE fork, PoE2 base_items",
       "url": "https://repoe-fork.github.io/poe2/base_items.min.json",
       "bytes": 3339202,
       "sha256": "ce60b1216172fd108eb8ac4e975b42cd05c98d5ec47be7e79cc0da44c4a627df"
+    },
+    {
+      "name": "RePoE fork, PoE2 mods (local mods only are kept)",
+      "url": "https://repoe-fork.github.io/poe2/mods.min.json",
+      "bytes": 9625265,
+      "sha256": "4ca69f94f02ea5257cf91410ebbe124638d439abb66a80a6e2cd53346adb51dc"
     }
   ],
   "files": [
@@ -14,6 +20,11 @@
       "path": "base-items.json",
       "count": 1858,
       "sha256": "c2aafec38525a37aa86084495309d88b95cda7db123e9f178afd224805c3b7b9"
+    },
+    {
+      "path": "mods.json",
+      "count": 438,
+      "sha256": "0dbc89471e1adab07dd540952693cdd031550c668eb5df54eb239f88ba0aee95"
     }
   ]
 }

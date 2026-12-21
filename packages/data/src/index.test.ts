@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { baseItem, baseItemVariants, DATA_VERSION, GAME_CLASSES, itemClassOf } from "./index";
+import {
+  baseItem,
+  baseItemVariants,
+  DATA_VERSION,
+  GAME_CLASSES,
+  isLocalLine,
+  itemClassOf,
+  localMods,
+} from "./index";
 import snapshot from "../data/1.0.0.5.3/base-items.json";
 
 describe("DATA_VERSION", () => {
@@ -58,5 +66,34 @@ describe("baseItem", () => {
     expect(baseItem("Not A Base")).toBeUndefined();
     expect(baseItem("constructor")).toBeUndefined();
     expect(itemClassOf("")).toBeUndefined();
+  });
+});
+
+describe("isLocalLine on the real snapshot", () => {
+  // The lines of the Victory Impaler (packages/items/fixtures), a rare dagger.
+  it.each([
+    "23% increased Physical Damage",
+    "Adds 5 to 6 Cold Damage",
+    "Adds 1 to 13 Lightning Damage",
+    "8% increased Attack Speed",
+    "+30 to Accuracy Rating",
+    "Causes 31% increased Stun Buildup",
+  ])("%s is local on a dagger", (line) => {
+    expect(isLocalLine(line, "Daggers")).toBe(true);
+  });
+
+  it("is not local for lines that change the character, or on a ring", () => {
+    expect(isLocalLine("+30 to maximum Life", "Daggers")).toBe(false);
+    expect(isLocalLine("+30 to Accuracy Rating", "Rings")).toBe(false);
+    expect(isLocalLine("10% increased Light Radius", "Daggers")).toBe(false);
+    expect(isLocalLine("+30 to maximum Mana", "Sceptres")).toBe(false);
+    expect(isLocalLine("+30 to Accuracy Rating", "Wands")).toBe(false);
+  });
+});
+
+describe("localMods", () => {
+  it("is a small list of rollable gear mods", () => {
+    expect(localMods.length).toBeGreaterThan(100);
+    expect(localMods.every((mod) => mod.stats.some((s) => s.id.startsWith("local_")))).toBe(true);
   });
 });
