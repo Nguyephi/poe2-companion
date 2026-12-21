@@ -12,9 +12,11 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { trimBaseItems, validateBaseItems } from "../src/base-items.ts";
+import { trimLocalMods, validateLocalMods } from "../src/mods.ts";
 
 const INDEX = "https://repoe-fork.github.io/poe2/";
 const SOURCE = `${INDEX}base_items.min.json`;
+const MODS_SOURCE = `${INDEX}mods.min.json`;
 const USER_AGENT =
   "poe2-companion-data-update (https://github.com/Nguyephi/poe2-companion; fetches game data once per patch)";
 
@@ -58,14 +60,23 @@ const rawDir = here(`raw/${patch}`);
 await mkdir(rawDir, { recursive: true });
 await writeFile(`${rawDir}/base_items.min.json`, bytes);
 
-const raw = JSON.parse(new TextDecoder().decode(bytes));
-if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-  throw new Error("The base items file is not an object");
-}
-const items = validateBaseItems(trimBaseItems(raw));
+const parseObject = (data, what) => {
+  const parsed = JSON.parse(new TextDecoder().decode(data));
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`The ${what} file is not an object`);
+  }
+  return parsed;
+};
+const items = validateBaseItems(trimBaseItems(parseObject(bytes, "base items")));
+
+const modBytes = await get(MODS_SOURCE);
+await writeFile(`${rawDir}/mods.min.json`, modBytes);
+const mods = validateLocalMods(trimLocalMods(parseObject(modBytes, "mods")));
 
 // One base item per line keeps a patch's diff readable.
-const body = `[\n${items.map((item) => JSON.stringify(item)).join(",\n")}\n]\n`;
+const lines = (list) => `[\n${list.map((entry) => JSON.stringify(entry)).join(",\n")}\n]\n`;
+const body = lines(items);
+const modsBody = lines(mods);
 const manifest = `${JSON.stringify(
   {
     patch,
@@ -77,8 +88,17 @@ const manifest = `${JSON.stringify(
         bytes: bytes.length,
         sha256: sha256(bytes),
       },
+      {
+        name: "RePoE fork, PoE2 mods (local mods only are kept)",
+        url: MODS_SOURCE,
+        bytes: modBytes.length,
+        sha256: sha256(modBytes),
+      },
     ],
-    files: [{ path: "base-items.json", count: items.length, sha256: sha256(body) }],
+    files: [
+      { path: "base-items.json", count: items.length, sha256: sha256(body) },
+      { path: "mods.json", count: mods.length, sha256: sha256(modsBody) },
+    ],
   },
   null,
   2,
@@ -88,6 +108,10 @@ const manifest = `${JSON.stringify(
 await mkdir(outDir, { recursive: true });
 await writeFile(`${outDir}/base-items.json.tmp`, body);
 await writeFile(`${outDir}/manifest.json.tmp`, manifest);
+await writeFile(`${outDir}/mods.json.tmp`, modsBody);
+await rename(`${outDir}/mods.json.tmp`, `${outDir}/mods.json`);
 await rename(`${outDir}/base-items.json.tmp`, `${outDir}/base-items.json`);
 await rename(`${outDir}/manifest.json.tmp`, `${outDir}/manifest.json`);
-console.log(`${items.length} base items for ${patch} written to data/${patch}/`);
+console.log(
+  `${items.length} base items and ${mods.length} local mods for ${patch} written to data/${patch}/`,
+);

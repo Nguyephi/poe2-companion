@@ -4,6 +4,9 @@ Game data for one patch at a time, as typed TypeScript.
 
 - `data/<patch>/base-items.json`: equippable base items (class, requirements, base stats such as
   weapon damage, critical chance and attack time, armour values), trimmed from the source.
+- `data/<patch>/mods.json`: local mods only (stat ids starting `local_`, rollable prefixes and suffixes), with
+  a text template per line and the item tags each rolls on. `isLocalLine(line, itemClass)` tells a
+  weapon's own lines from global ones. Weapon classes only so far; a unique's own lines are not in it.
 - `data/<patch>/manifest.json`: where each file came from, when, and its sha256.
 - `pnpm data:update <patch>` fetches the source again (needs network) and rewrites `data/<patch>/`.
   The raw download goes to `raw/<patch>/`, which is git-ignored.
