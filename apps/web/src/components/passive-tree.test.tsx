@@ -131,6 +131,94 @@ describe("Passive tree viewer", () => {
     expect(draws.clears).toBeGreaterThan(mid);
   });
 
+  describe("pointer and keyboard on the map", () => {
+    const map = () => screen.getByLabelText(/Passive tree map/);
+    const pointer = (
+      type: "pointerDown" | "pointerUp" | "pointerMove",
+      x: number,
+      y: number,
+      extra = {},
+    ) => fireEvent[type](map(), { clientX: x, clientY: y, pointerId: 1, button: 0, ...extra });
+    const detail = () => screen.getByRole("region", { name: "Selected node" });
+
+    async function pickZealot() {
+      fireEvent.change(await search(), { target: { value: "zealot's oath" } });
+      fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
+    }
+
+    it("selects the node under a click, and clears the selection on empty space", async () => {
+      show();
+      await pickZealot();
+      // Picking centres the map on the node: the middle of the 800 by 600 default canvas.
+      pointer("pointerDown", 5, 5);
+      pointer("pointerUp", 5, 5);
+      expect(detail()).toHaveTextContent("Click or hover a node");
+
+      pointer("pointerDown", 400, 300);
+      pointer("pointerUp", 400, 300);
+      expect(detail()).toHaveTextContent("Zealot's Oath");
+    });
+
+    it("hovers a node, and lets go when the pointer leaves", async () => {
+      show();
+      await pickZealot();
+      pointer("pointerDown", 5, 5);
+      pointer("pointerUp", 5, 5);
+
+      pointer("pointerMove", 402, 301);
+      expect(detail()).toHaveTextContent("Zealot's Oath");
+      fireEvent.pointerLeave(map());
+      expect(detail()).toHaveTextContent("Click or hover a node");
+    });
+
+    it("does not select after a drag, nor on a right click", async () => {
+      show();
+      await pickZealot();
+      pointer("pointerDown", 5, 5);
+      pointer("pointerUp", 5, 5);
+
+      pointer("pointerDown", 400, 300);
+      pointer("pointerMove", 460, 300);
+      pointer("pointerUp", 460, 300);
+      expect(detail()).toHaveTextContent("Click or hover a node");
+
+      pointer("pointerDown", 400, 300, { button: 2 });
+      pointer("pointerUp", 400, 300, { button: 2 });
+      expect(detail()).toHaveTextContent("Click or hover a node");
+    });
+
+    it("keeps the scroll for zooming, and leaves the browser's own zoom keys alone", async () => {
+      show();
+      await search();
+
+      const wheel = new WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
+      map().dispatchEvent(wheel);
+      expect(wheel.defaultPrevented).toBe(true);
+
+      expect(fireEvent.keyDown(map(), { key: "+", ctrlKey: true })).toBe(true);
+      expect(fireEvent.keyDown(map(), { key: "+" })).toBe(false);
+    });
+
+    it("moves focus to the node's text after a result is picked", async () => {
+      show();
+      await pickZealot();
+      expect(screen.getByRole("heading", { name: "Zealot's Oath" })).toHaveFocus();
+    });
+  });
+
+  it("marks a chip that is on with more than colour", async () => {
+    show();
+    await search();
+    const chip = screen.getByRole("button", { name: "Keystone", pressed: false });
+    fireEvent.click(chip);
+    expect(screen.getByRole("button", { name: "Keystone", pressed: true })).toHaveTextContent("✓");
+  });
+
+  it("announces the loading text", () => {
+    show();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the tree…");
+  });
+
   it("writes nothing to the console", async () => {
     const spy = vi.spyOn(console, "error");
     show();

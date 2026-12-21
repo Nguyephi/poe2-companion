@@ -32,6 +32,16 @@ describe("tree index", () => {
     expect(edge.nearest(499.6, 0, 10)).toBe(1);
   });
 
+  it("lets a big node be hit anywhere on it, not only near its centre", () => {
+    const big = buildIndex([
+      { id: 1, x: 0, y: 0, reach: 70 },
+      { id: 2, x: 5000, y: 0 },
+    ]);
+    expect(big.nearest(60, 0, 10)).toBe(1);
+    expect(big.nearest(80, 0, 10)).toBeNull();
+    expect(big.nearest(5000, 0, 10)).toBe(2);
+  });
+
   it("works with no nodes", () => {
     expect(buildIndex([]).nearest(0, 0, 100)).toBeNull();
   });

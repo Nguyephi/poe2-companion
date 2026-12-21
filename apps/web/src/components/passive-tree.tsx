@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PassiveTree } from "@poe2/data/passive-tree";
 import { searchNodes, type SearchKind } from "@/lib/tree-search";
 import { useCharacter } from "./character-provider";
 import { Panel } from "./panel";
 import { TreeCanvas } from "./tree-canvas";
 
+/** Must keep its identity between renders: a new function loads the tree again. */
 type Loader = () => Promise<{ passiveTree: PassiveTree }>;
 
 /** A chunk of its own: only this page downloads the tree. */
@@ -35,6 +36,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [focus, setFocus] = useState<{ id: number; seq: number } | null>(null);
   const searchId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -46,6 +48,11 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
       current = false;
     };
   }, [loadTree]);
+
+  // After a result is picked, move to the node's text: the page order puts it before the list.
+  useEffect(() => {
+    if (focus) heading.current?.focus();
+  }, [focus]);
 
   const allocated = useMemo(() => new Set(character?.build.passiveNodeIds ?? []), [character]);
   const found = useMemo(
@@ -78,7 +85,13 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
       </Panel>
     );
   }
-  if (!tree) return <p className="text-muted">Loading the tree…</p>;
+  if (!tree) {
+    return (
+      <p role="status" className="text-muted">
+        Loading the tree…
+      </p>
+    );
+  }
 
   const shown = byId.get(selectedId ?? hoveredId ?? -1);
   const listed = found.slice(0, MAX_LISTED);
@@ -110,6 +123,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
                 className={`btn btn-quiet ${on ? "border-gold text-gold" : ""}`}
                 onClick={() => setKinds(on ? kinds.filter((k) => k !== kind) : [...kinds, kind])}
               >
+                {on && <span aria-hidden>✓ </span>}
                 {KIND_LABEL[kind]}
               </button>
             );
@@ -155,7 +169,9 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         <Panel>
           {shown ? (
             <>
-              <h2 className="text-xl font-semibold text-gold">{shown.name || "Unnamed node"}</h2>
+              <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold text-gold">
+                {shown.name || "Unnamed node"}
+              </h2>
               <p className="mb-2 text-sm text-muted">
                 <span>{KIND_LABEL[shown.kind]}</span>
                 {shown.ascendancy ? ` · Ascendancy ${shown.ascendancy}` : ""}

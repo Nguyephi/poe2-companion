@@ -33,7 +33,7 @@ const TEXT = "#ece8df";
 const MATCH = "#6fcf7f";
 
 /** Radius in world units, and the least it is drawn at, in pixels. */
-const SIZE: Record<SearchKind, number> = {
+export const SIZE: Record<SearchKind, number> = {
   small: 26,
   notable: 46,
   keystone: 70,
@@ -130,6 +130,14 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
     for (const n of layer) {
       shape(ctx, n.kind, sx(n), sy(n), radius(n));
       ctx.fill();
+      // Allocated nodes get a ring as well, so gold is not the only sign.
+      if (layer === mine) {
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(sx(n), sy(n), radius(n) + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       // A hollow ring marks a socket, whatever its colour.
       if (n.kind === "socket") {
         ctx.strokeStyle = fill === NODE ? TEXT : "#0d0e11";
@@ -157,12 +165,13 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const label = (n: PaintNode) => {
     if (labels++ < MAX_LABELS) ctx.fillText(n.name, sx(n), sy(n) + radius(n) + 14);
   };
+  // Matches first, so a crowded map never drops the nodes that were searched for.
+  if (view.scale >= MATCH_LABEL_SCALE) for (const n of found) label(n);
   if (view.scale >= LABEL_SCALE) {
-    for (const n of [...mine, ...plain]) {
-      if (n.kind === "notable" || n.kind === "keystone") label(n);
+    for (const layer of [mine, plain]) {
+      for (const n of layer) if (n.kind === "notable" || n.kind === "keystone") label(n);
     }
   }
-  if (view.scale >= MATCH_LABEL_SCALE) for (const n of found) label(n);
 
   // Selected and hovered nodes get an outline.
   for (const [id, width] of [

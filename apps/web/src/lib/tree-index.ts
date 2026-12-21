@@ -6,6 +6,8 @@ export interface Positioned {
   id: number;
   x: number;
   y: number;
+  /** How far from its centre the node is drawn, in world units: a click on it counts anywhere. */
+  reach?: number;
 }
 
 export interface TreeIndex {
@@ -16,6 +18,7 @@ export interface TreeIndex {
 const cellOf = (value: number) => Math.floor(value / CELL);
 
 export function buildIndex(nodes: readonly Positioned[]): TreeIndex {
+  const widest = Math.max(0, ...nodes.map((node) => node.reach ?? 0));
   const cells = new Map<string, Positioned[]>();
   for (const node of nodes) {
     const key = `${cellOf(node.x)},${cellOf(node.y)}`;
@@ -27,12 +30,14 @@ export function buildIndex(nodes: readonly Positioned[]): TreeIndex {
   return {
     nearest(x, y, radius) {
       let best: number | null = null;
-      let bestDistance = radius * radius;
-      for (let cx = cellOf(x - radius); cx <= cellOf(x + radius); cx++) {
-        for (let cy = cellOf(y - radius); cy <= cellOf(y + radius); cy++) {
+      let bestDistance = Infinity;
+      const look = Math.max(radius, widest);
+      for (let cx = cellOf(x - look); cx <= cellOf(x + look); cx++) {
+        for (let cy = cellOf(y - look); cy <= cellOf(y + look); cy++) {
           for (const node of cells.get(`${cx},${cy}`) ?? []) {
             const distance = (node.x - x) ** 2 + (node.y - y) ** 2;
-            if (distance <= bestDistance) {
+            const near = Math.max(radius, node.reach ?? 0);
+            if (distance <= near * near && distance < bestDistance) {
               best = node.id;
               bestDistance = distance;
             }

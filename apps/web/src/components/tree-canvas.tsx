@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { buildIndex } from "@/lib/tree-index";
-import { paintTree, type PaintNode } from "@/lib/tree-paint";
+import { SIZE, paintTree, type PaintNode } from "@/lib/tree-paint";
 import {
   centerOn,
   fitTo,
@@ -46,10 +46,15 @@ export function TreeCanvas(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ x: 0, y: 0, scale: 0.02 });
   const size = useRef<Size>(DEFAULT_SIZE);
+  /** The ratio the canvas was sized for: drawing must use the same one. */
+  const ratio = useRef(1);
   const latest = useRef(props);
   const paint = useRef<() => void>(() => undefined);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  const index = useMemo(() => buildIndex(nodes), [nodes]);
+  const index = useMemo(
+    () => buildIndex(nodes.map((node) => ({ ...node, reach: SIZE[node.kind] }))),
+    [nodes],
+  );
   const latestIndex = useRef(index);
 
   // Everything the pointer handlers and the painter read, kept current after each render.
@@ -70,14 +75,13 @@ export function TreeCanvas(props: Props) {
       scheduled = false;
       const context = element.getContext("2d");
       if (!context) return;
-      const dpr = window.devicePixelRatio || 1;
       const { allocated, matches, selectedId, hoveredId } = latest.current;
       paintTree(context, {
         nodes,
         byId,
         view: view.current,
         size: size.current,
-        dpr,
+        dpr: ratio.current,
         allocated,
         matches,
         selectedId,
@@ -95,6 +99,7 @@ export function TreeCanvas(props: Props) {
       const height = element.clientHeight || DEFAULT_SIZE.height;
       const dpr = window.devicePixelRatio || 1;
       size.current = { width, height };
+      ratio.current = dpr;
       element.width = Math.round(width * dpr);
       element.height = Math.round(height * dpr);
       if (first) {
@@ -141,7 +146,7 @@ export function TreeCanvas(props: Props) {
     paint.current();
   }, [focus, byId]);
 
-  const press = useRef<{ from: Point; last: Point; moved: boolean } | null>(null);
+  const press = useRef<{ id: number; from: Point; last: Point; moved: boolean } | null>(null);
   const at = (event: React.PointerEvent): Point => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -177,14 +182,17 @@ export function TreeCanvas(props: Props) {
         aria-label="Passive tree map. Drag to move, scroll or press plus and minus to zoom, arrow keys to move. Use the search to find nodes."
         className="block h-[70vh] w-full cursor-grab touch-none border border-line bg-background active:cursor-grabbing"
         onPointerDown={(event) => {
+          // Only the main button, and only one finger: the rest would pan erratically.
+          if (event.button !== 0 || press.current) return;
           event.currentTarget.setPointerCapture?.(event.pointerId);
           const point = at(event);
-          press.current = { from: point, last: point, moved: false };
+          press.current = { id: event.pointerId, from: point, last: point, moved: false };
         }}
         onPointerMove={(event) => {
           const point = at(event);
           const drag = press.current;
           if (!drag) return props.onHover(nodeAt(point));
+          if (drag.id !== event.pointerId) return;
           if (Math.hypot(point.x - drag.from.x, point.y - drag.from.y) > DRAG_SLOP) {
             drag.moved = true;
           }
@@ -193,12 +201,15 @@ export function TreeCanvas(props: Props) {
         }}
         onPointerUp={(event) => {
           const drag = press.current;
+          if (!drag || drag.id !== event.pointerId) return;
           press.current = null;
-          if (drag && !drag.moved) props.onSelect(nodeAt(at(event)));
+          if (!drag.moved) props.onSelect(nodeAt(at(event)));
         }}
         onPointerCancel={() => (press.current = null)}
         onPointerLeave={() => props.onHover(null)}
         onKeyDown={(event) => {
+          // The browser's own shortcuts, such as Ctrl and plus to zoom the page, are not ours.
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
           const moves: Record<string, [number, number]> = {
             ArrowLeft: [PAN_STEP, 0],
             ArrowRight: [-PAN_STEP, 0],

@@ -92,9 +92,40 @@ describe("paintTree", () => {
     const found = recorder();
     paintTree(found.ctx, { ...base, matches: new Set([1]), view: { x: 100, y: 100, scale: 0.5 } });
 
-    expect(count(found.calls, "arc")).toBeGreaterThan(count(quiet.calls, "arc") - 1);
+    // Scale 0.5: a small node is 13 px across, its ring 5 px wider, in the match colour.
+    expect(
+      found.calls.some((c) => c.op === "arc" && c.args[2] === 18 && c.stroke === "#6fcf7f"),
+    ).toBe(true);
+    expect(quiet.calls.some((c) => c.op === "arc" && c.stroke === "#6fcf7f")).toBe(false);
     expect(found.calls.some((c) => c.op === "fillText" && c.args[0] === "Node 1")).toBe(true);
     expect(quiet.calls.some((c) => c.op === "fillText")).toBe(false);
+  });
+
+  it("rings an allocated node too, so gold is not the only sign", () => {
+    const plain = recorder();
+    paintTree(plain.ctx, base);
+    const mine = recorder();
+    paintTree(mine.ctx, { ...base, allocated: new Set([1]) });
+    expect(count(mine.calls, "stroke")).toBeGreaterThan(count(plain.calls, "stroke") - 1);
+    expect(mine.calls.some((c) => c.op === "arc" && c.stroke === "#cba75e")).toBe(true);
+    expect(plain.calls.some((c) => c.op === "arc" && c.stroke === "#cba75e")).toBe(false);
+  });
+
+  it("names the matches before the notables, so a crowded map keeps them", () => {
+    const crowd = Array.from({ length: 100 }, (_, i) =>
+      node(100 + i, i, 0, { kind: "notable", name: `Notable ${i}` }),
+    );
+    const all = [node(1, 0, 0, { name: "Wanted" }), ...crowd];
+    const { ctx, calls } = recorder();
+    paintTree(ctx, {
+      ...base,
+      nodes: all,
+      byId: new Map(all.map((n) => [n.id, n])),
+      matches: new Set([1]),
+      view: { x: 100, y: 100, scale: 0.5 },
+    });
+    expect(calls.some((c) => c.op === "fillText" && c.args[0] === "Wanted")).toBe(true);
+    expect(calls.filter((c) => c.op === "fillText").length).toBeLessThanOrEqual(80);
   });
 
   it("outlines the selected and the hovered node", () => {
