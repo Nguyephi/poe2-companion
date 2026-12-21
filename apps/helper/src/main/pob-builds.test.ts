@@ -1,10 +1,13 @@
-import { win32 } from "node:path";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, win32 } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { findBuildsFolder, latestBuild, type PobFs } from "./pob-builds";
+import { findBuildsFolder, latestBuild, nodePobFs, type PobFs } from "./pob-builds";
 
 const DOCS = "C:\\Users\\me\\OneDrive\\Documents";
 const POB = win32.join(DOCS, "Path of Building (PoE2)");
 const BUILDS = win32.join(POB, "Builds");
+const MB2 = 2 * 1024 * 1024;
 
 const build = (body = "") => `<?xml version="1.0" encoding="UTF-8"?>\n<PathOfBuilding2>${body}`;
 
@@ -54,10 +57,10 @@ function fakeFs(root: string, tree: FakeDir) {
         isFile: () => true,
       };
     }),
-    readFile: vi.fn(async (path: string) => {
+    readFile: vi.fn(async (path: string, limit: number) => {
       const entry = find(path);
       if (entry === undefined || !isFile(entry)) throw new Error(`ENOENT ${path}`);
-      return entry.content;
+      return Buffer.from(entry.content).subarray(0, limit);
     }),
   } satisfies PobFs;
   return fs;
@@ -68,67 +71,34 @@ const T2 = Date.UTC(2026, 11, 2, 10, 0, 0);
 const T3 = Date.UTC(2026, 11, 3, 10, 0, 0);
 
 describe("findBuildsFolder", () => {
-  const settingsXml = (misc: string) =>
-    `<?xml version="1.0"?>\n<PathOfBuilding2>\n\t<Misc betaTest="false" ${misc}/>\n</PathOfBuilding2>`;
-  const readerFor = (text: string | null) =>
-    vi.fn(async (path: string) => {
-      if (text === null || path !== win32.join(POB, "Settings.xml")) throw new Error("ENOENT");
-      return text;
-    });
-
-  it("uses the helper setting first, without reading PoB's settings", async () => {
-    const readFile = readerFor(settingsXml('buildPath="D:/Other/"'));
-
-    await expect(
-      findBuildsFolder({ documents: DOCS, override: "E:\\PoB builds", readFile }),
-    ).resolves.toBe("E:\\PoB builds");
-    expect(readFile).not.toHaveBeenCalled();
-  });
-
-  it("uses buildPath from PoB's Settings.xml when it is absolute", async () => {
-    const readFile = readerFor(settingsXml('buildPath="D:/Games/PoB &amp; builds/"'));
-
-    await expect(findBuildsFolder({ documents: DOCS, override: "", readFile })).resolves.toBe(
-      "D:/Games/PoB & builds/",
+  it("uses the helper setting first", () => {
+    expect(findBuildsFolder({ documents: DOCS, override: "E:\\PoB builds" })).toBe(
+      "E:\\PoB builds",
     );
   });
 
-  it("falls back to Documents (OneDrive here) when Settings.xml has no buildPath", async () => {
-    const readFile = readerFor(settingsXml('decimalSeparator="."'));
-
-    await expect(findBuildsFolder({ documents: DOCS, override: "", readFile })).resolves.toBe(
-      BUILDS,
-    );
+  it("falls back to the Builds folder under Documents (OneDrive here)", () => {
+    expect(findBuildsFolder({ documents: DOCS, override: "" })).toBe(BUILDS);
   });
 
-  it.each(["Builds/", "/builds", "", "C:relative", "D:/bad\u0001name"])(
-    "ignores the unusable buildPath %j",
-    async (buildPath) => {
-      const readFile = readerFor(settingsXml(`buildPath="${buildPath}"`));
-
-      await expect(findBuildsFolder({ documents: DOCS, override: "", readFile })).resolves.toBe(
-        BUILDS,
-      );
-    },
-  );
-
-  it("ignores a buildPath that is not on the Misc node", async () => {
-    const readFile = readerFor(
-      `<PathOfBuilding2><Other buildPath="D:/x/"/><Misc a="1"/></PathOfBuilding2>`,
-    );
-
-    await expect(findBuildsFolder({ documents: DOCS, override: "", readFile })).resolves.toBe(
-      BUILDS,
-    );
+  it("answers at once, without touching the disk, so overlapping callers cannot race", () => {
+    expect(typeof findBuildsFolder({ documents: DOCS, override: "" })).toBe("string");
   });
+});
 
-  it("falls back to the default when Settings.xml is missing or unreadable", async () => {
-    await expect(
-      findBuildsFolder({ documents: DOCS, override: "", readFile: readerFor(null) }),
-    ).resolves.toBe(BUILDS);
-    await expect(
-      findBuildsFolder({ documents: DOCS, override: "", readFile: readerFor("<<<garbage") }),
-    ).resolves.toBe(BUILDS);
+describe("nodePobFs.readFile", () => {
+  it("reads no more than the limit from a real file, and all of a shorter one", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pob-read-"));
+    try {
+      const path = join(dir, "Build.xml");
+      await writeFile(path, "0123456789");
+
+      expect((await nodePobFs.readFile(path, 4)).toString()).toBe("0123");
+      expect((await nodePobFs.readFile(path, 11)).toString()).toBe("0123456789");
+      await expect(nodePobFs.readFile(join(dir, "Missing.xml"), 4)).rejects.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -166,14 +136,28 @@ describe("latestBuild", () => {
     await expect(latestBuild(BUILDS, fs)).resolves.toMatchObject({ name: "Real" });
   });
 
-  it("skips files over 5 MB without reading them", async () => {
+  it("skips files over 2 MB without reading them", async () => {
     const fs = fakeFs(BUILDS, {
       "Small.xml": { content: build(), mtimeMs: T1 },
-      "Huge.xml": { content: build(), mtimeMs: T2, size: 5 * 1024 * 1024 + 1 },
+      "Huge.xml": { content: build(), mtimeMs: T2, size: MB2 + 1 },
     });
 
     await expect(latestBuild(BUILDS, fs)).resolves.toMatchObject({ name: "Small" });
-    expect(fs.readFile).not.toHaveBeenCalledWith(win32.join(BUILDS, "Huge.xml"));
+    expect(fs.readFile.mock.calls.map(([path]) => path)).not.toContain(
+      win32.join(BUILDS, "Huge.xml"),
+    );
+  });
+
+  it("reads at most 2 MB + 1 byte, and rejects a file that grew past 2 MB after listing", async () => {
+    const fs = fakeFs(BUILDS, {
+      "Small.xml": { content: build(), mtimeMs: T1 },
+      // A stale size: the file grew after it was listed, and the re-check still sees the old size.
+      "Grown.xml": { content: build("x".repeat(MB2)), mtimeMs: T2, size: 100 },
+    });
+
+    await expect(latestBuild(BUILDS, fs)).resolves.toMatchObject({ name: "Small" });
+    expect(fs.readFile).toHaveBeenCalledWith(win32.join(BUILDS, "Grown.xml"), MB2 + 1);
+    for (const [, limit] of fs.readFile.mock.calls) expect(limit).toBe(MB2 + 1);
   });
 
   it("skips xml that is not a PoB2 build and tries the next newest", async () => {
@@ -264,7 +248,7 @@ describe("latestBuild", () => {
       const text = file.content;
       file.content = build("whole");
       file.mtimeMs = T2;
-      return text;
+      return Buffer.from(text);
     });
 
     await expect(latestBuild(BUILDS, fs)).resolves.toMatchObject({
@@ -286,7 +270,7 @@ describe("latestBuild", () => {
     });
     fs.readFile.mockImplementation(async (path: string) => {
       if (path.endsWith("Locked.xml")) throw new Error("EBUSY");
-      return build();
+      return Buffer.from(build());
     });
 
     await expect(latestBuild(BUILDS, fs)).resolves.toMatchObject({ name: "Kept" });

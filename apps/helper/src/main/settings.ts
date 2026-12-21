@@ -1,3 +1,5 @@
+import { win32 } from "node:path";
+
 export interface Settings {
   /** Electron accelerator that captures the hovered item. */
   hotkey: string;
@@ -64,14 +66,20 @@ function appOrigin(appUrl: string): string | null {
 const MAX_PATH = 260;
 
 /**
- * An absolute Windows folder path: a drive letter (C:\ or C:/) or a UNC share (\\server\share).
- * It is only ever read from, never run, and need not exist.
+ * An absolute Windows folder path on a drive letter (C:\ or C:/), below the drive's root. It is
+ * only ever read from, never run, and need not exist.
+ *
+ * Not accepted: network shares (\\server\share), since Windows would connect to the server over
+ * SMB and send the user's credentials; and drive roots such as C:\, since the helper watches the
+ * folder and all its subfolders.
  */
 export function isWindowsFolderPath(path: string): boolean {
   if (path.length > MAX_PATH) return false;
   // Control characters, and characters Windows does not allow in names (this also rules out \\?\).
   if (/[\u0000-\u001f\u007f<>"|?*]/.test(path)) return false;
-  return /^[a-zA-Z]:[\\/]/.test(path) || /^\\\\[^\\/:]+\\[^\\/:]+/.test(path);
+  if (!/^[a-zA-Z]:[\\/]/.test(path)) return false;
+  // C:\, C:/, C:\\, C:\Users\.. and C:/. all come down to the root.
+  return !/^[a-zA-Z]:\\$/.test(win32.normalize(path));
 }
 
 /** Returns a message for the user, or null if the settings are fine. */
@@ -89,7 +97,7 @@ export function validateSettings({ hotkey, appUrl, port, pobFolder }: Settings):
     return "Use a port between 1024 and 65535.";
   }
   if (pobFolder !== "" && !isWindowsFolderPath(pobFolder)) {
-    return "Leave the PoB2 folder empty, or use a full path such as C:\\Users\\you\\Documents\\Path of Building (PoE2)\\Builds.";
+    return "Leave the PoB2 folder empty, or use a full path on a local drive such as C:\\Users\\you\\Documents\\Path of Building (PoE2)\\Builds. Network shares and whole drives are not allowed.";
   }
   return null;
 }

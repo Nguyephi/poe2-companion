@@ -1,11 +1,12 @@
 /**
- * Finds and reads Path of Building 2's saved builds. Read-only: this file opens PoB2's folders for
- * reading and nothing else (pinned by fs-rules.test.ts). Paths from PoB's Settings.xml or the helper
- * setting are untrusted: they are only ever read from, never run.
+ * Finds and reads Path of Building 2's saved builds. Read-only: this file opens PoB2's builds folder
+ * for reading and nothing else (pinned by fs-rules.test.ts). It reads only .xml files inside that
+ * folder, never PoB's own settings. A path from the helper setting is untrusted: it is only ever
+ * read from, never run.
  */
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { win32 } from "node:path";
-import { isWindowsFolderPath } from "./settings";
 
 export interface PobBuild {
   /** File name without .xml. */
@@ -28,61 +29,45 @@ interface PobDirEntry {
 export interface PobFs {
   readdir(path: string): Promise<PobDirEntry[]>;
   stat(path: string): Promise<{ size: number; mtimeMs: number; isFile(): boolean }>;
-  readFile(path: string): Promise<string>;
+  /** The file's first `limit` bytes at most, however long it is by now. */
+  readFile(path: string, limit: number): Promise<Buffer>;
 }
 
 export const nodePobFs: PobFs = {
   readdir: (path) => readdir(path, { withFileTypes: true }),
   stat: (path) => lstat(path),
-  readFile: (path) => readFile(path, "utf8"),
+  readFile: (path, limit) =>
+    new Promise((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      // `end` is inclusive. Opened for reading only (the default flag, "r").
+      createReadStream(path, { start: 0, end: limit - 1 })
+        .on("data", (chunk) => chunks.push(chunk as Buffer))
+        .on("error", reject)
+        .on("end", () => resolve(Buffer.concat(chunks)));
+    }),
 };
 
 const POB_DIR = "Path of Building (PoE2)";
 const MAX_DEPTH = 3;
 const MAX_ENTRIES = 500;
-const MAX_SIZE = 5 * 1024 * 1024;
+/** Builds larger than this are skipped. item-server.ts's MAX_BUILD_FRAME assumes this cap. */
+const MAX_SIZE = 2 * 1024 * 1024;
 /** Newest files tried before giving up, so a folder of non-builds is not read whole. */
 const MAX_READS = 20;
 const SIGNATURE_WITHIN = 500;
 
-const decodeXml = (text: string) =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, entity: string) => {
-    const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-    const lower = entity.toLowerCase();
-    if (lower in named) return named[lower] ?? "";
-    const code = lower.startsWith("#x") ? parseInt(lower.slice(2), 16) : parseInt(lower.slice(1));
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
-  });
-
-/** The buildPath attribute of PoB's <Misc> node, read without an XML parser. */
-function buildPathFrom(settingsXml: string): string | null {
-  const match = /<Misc\b[^>]*?\sbuildPath\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(settingsXml);
-  if (!match) return null;
-  return decodeXml(match[1] ?? match[2] ?? "");
-}
-
 /**
- * The folder PoB2 saves builds in: the helper setting if set, else PoB's own buildPath setting if
- * it is a full path, else <Documents>\Path of Building (PoE2)\Builds.
+ * The folder PoB2 saves builds in: the helper setting if set, else
+ * <Documents>\Path of Building (PoE2)\Builds. Nothing is read to decide it.
  */
-export async function findBuildsFolder({
+export function findBuildsFolder({
   documents,
   override,
-  readFile,
 }: {
   documents: string;
   override: string;
-  readFile: (path: string) => Promise<string>;
-}): Promise<string> {
-  if (override) return override;
-  const pobDir = win32.join(documents, POB_DIR);
-  try {
-    const buildPath = buildPathFrom(await readFile(win32.join(pobDir, "Settings.xml")));
-    if (buildPath && isWindowsFolderPath(buildPath)) return buildPath;
-  } catch {
-    // No Settings.xml: PoB2 uses its default folder.
-  }
-  return win32.join(pobDir, "Builds");
+}): string {
+  return override || win32.join(documents, POB_DIR, "Builds");
 }
 
 interface Candidate {
@@ -138,7 +123,10 @@ async function listXmlFiles(folder: string, fs: PobFs): Promise<Candidate[]> {
 async function readBuild(file: Candidate, fs: PobFs): Promise<PobBuild | null> {
   let before = { size: file.size, mtimeMs: file.mtimeMs };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const xml = await fs.readFile(file.path);
+    // One byte over the cap is enough to tell that the file grew past it since it was listed.
+    const bytes = await fs.readFile(file.path, MAX_SIZE + 1);
+    if (bytes.length > MAX_SIZE) return null;
+    const xml = bytes.toString("utf8");
     const after = await fs.stat(file.path);
     if (!after.isFile() || after.size > MAX_SIZE) return null;
     const changed = after.mtimeMs !== before.mtimeMs || after.size !== before.size;

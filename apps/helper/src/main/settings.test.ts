@@ -35,8 +35,7 @@ describe("pobFolder", () => {
     "",
     String.raw`C:\Users\me\OneDrive\Documents\Path of Building (PoE2)\Builds`,
     "D:/Games/PoB/",
-    "e:\\",
-    String.raw`\\nas\share\builds`,
+    "e:\\x",
   ])("accepts %j", (pobFolder) => {
     expect(validateSettings({ ...DEFAULT_SETTINGS, pobFolder })).toBeNull();
   });
@@ -48,6 +47,15 @@ describe("pobFolder", () => {
     "C:Builds",
     String.raw`\\server`,
     String.raw`\\?\C:\x`,
+    // Network shares: Windows would connect to the server over SMB.
+    String.raw`\\nas\share\builds`,
+    "//nas/share/builds",
+    // Drive roots: the watcher would watch the whole drive.
+    "e:\\",
+    "C:/",
+    "C:\\\\",
+    "C:\\Users\\..",
+    "C:/.",
     "C:\\bad\u0000name",
     "C:\\new\nline",
     "C:\\a<b",

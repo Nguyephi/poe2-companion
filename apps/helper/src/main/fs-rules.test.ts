@@ -37,7 +37,7 @@ const ALLOWED: Record<string, string[]> = {
 };
 
 /** The only fs functions the PoB2 files may import. */
-const POB_READS = new Set(["readdir", "lstat", "stat", "readFile", "watch"]);
+const POB_READS = new Set(["readdir", "lstat", "stat", "readFile", "createReadStream", "watch"]);
 const POB_FILES = ["main/pob-builds.ts", "main/pob-watch.ts"];
 
 function sourceFiles(dir: string): string[] {
@@ -68,6 +68,19 @@ describe("helper file-system rule", () => {
       expect(calls.filter((call) => !allowed.includes(call))).toEqual([]);
     },
   );
+
+  // PoB's Settings.xml holds its OAuth tokens. The helper reads only the builds folder's .xml files.
+  it.each(files.map((f) => [f.name, f.text] as const))(
+    "%s never mentions PoB's Settings.xml",
+    (_name, text) => {
+      expect(text).not.toMatch(/settings\.xml/i);
+    },
+  );
+
+  it.each(POB_FILES)("%s sets no open flags, so streams open for reading only", (name) => {
+    const text = files.find((f) => f.name === name)?.text ?? "";
+    expect(text).not.toMatch(/\bflags?\s*:/);
+  });
 
   it.each(POB_FILES)("%s imports only read functions from fs, by name", (name) => {
     const text = files.find((f) => f.name === name)?.text ?? "";

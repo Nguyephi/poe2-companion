@@ -70,11 +70,19 @@ async function read(code: string) {
   return { xml, build };
 }
 
-function save(xml: string, importedAt: string, source: CharacterSource) {
+/** Returns false when storage refused it; the older stored character is then dropped, not kept. */
+function save(xml: string, importedAt: string, source: CharacterSource): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify({ xml, importedAt, source }));
+    return true;
   } catch {
     // Storage is blocked or full: the character then lasts until a reload.
+    try {
+      localStorage.removeItem(KEY);
+    } catch {
+      // Blocked too.
+    }
+    return false;
   }
 }
 
@@ -122,14 +130,16 @@ export function createCharacterStore() {
         return false;
       }
       if ((build.level ?? 1) <= 1 && build.equipped.length === 0) return false;
-      try {
-        localStorage.setItem(SEEN_KEY, syncId(name, savedAt));
-      } catch {
-        // Storage is blocked.
-      }
       const importedAt = new Date().toISOString();
       const source = { kind: "pob2-sync", name, savedAt } as const;
-      save(xml, importedAt, source);
+      // Remembered only once stored, so a build that did not fit is tried again next time.
+      if (save(xml, importedAt, source)) {
+        try {
+          localStorage.setItem(SEEN_KEY, syncId(name, savedAt));
+        } catch {
+          // Storage is blocked.
+        }
+      }
       set({ build, importedAt, source });
       return true;
     },

@@ -100,13 +100,9 @@ function updateTrayMenu() {
   );
 }
 
-/** PoB2's builds folder, read-only: the helper setting, else PoB's own setting, else Documents. */
+/** PoB2's builds folder, read-only: the helper setting, else the Builds folder in Documents. */
 const buildsFolder = () =>
-  findBuildsFolder({
-    documents: app.getPath("documents"),
-    override: settings.pobFolder,
-    readFile: nodePobFs.readFile,
-  });
+  findBuildsFolder({ documents: app.getPath("documents"), override: settings.pobFolder });
 
 function onPobBuild(latest: PobBuild | null) {
   if (latest) {
@@ -121,8 +117,12 @@ function onPobBuild(latest: PobBuild | null) {
   updateTrayMenu();
 }
 
-async function startPobWatcher() {
-  const folder = await buildsFolder();
+/**
+ * Starts the watcher, or moves it to the current folder. Synchronous on purpose: with no await in
+ * between, overlapping calls cannot create two watchers or leave it on an older folder.
+ */
+function startPobWatcher() {
+  const folder = buildsFolder();
   if (pobWatcher) return pobWatcher.restart(folder);
   pobWatcher = watchPobBuilds(folder, onPobBuild, {
     watch: nodeWatch,
@@ -211,7 +211,7 @@ async function start() {
     if (previous.pobFolder !== settings.pobFolder) {
       buildLabel = "PoB2 build: looking…";
       updateTrayMenu();
-      await startPobWatcher();
+      startPobWatcher();
     }
     return null;
   });
@@ -225,7 +225,7 @@ async function start() {
   if (taken) notify("Hotkey not registered", taken);
   const failed = await restartServer();
   if (failed) notify("Browser connection unavailable", failed);
-  await startPobWatcher();
+  startPobWatcher();
   log(
     `ready. Capture hotkey: ${taken ? "not registered" : settings.hotkey}. Port: ${settings.port}`,
   );

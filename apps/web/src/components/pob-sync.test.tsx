@@ -141,3 +141,28 @@ describe("PoB2 sync", () => {
     expect(screen.queryByText(/Synced from PoB2/)).not.toBeInTheDocument();
   });
 });
+
+describe("PoB2 sync when storage is full", () => {
+  it("does not keep an older character or block the build from being tried again", async () => {
+    localStorage.setItem(
+      "poe2-character",
+      JSON.stringify({ xml: SAMPLE_XML, importedAt: "2026-12-20T12:00:00Z" }),
+    );
+    const realSet = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === "poe2-character") throw new Error("quota");
+      return realSet.call(this, key, value);
+    });
+    show();
+    sendBuild(SAMPLE_XML);
+    await screen.findByText(/Synced from PoB2: DupeJr/);
+
+    expect(localStorage.getItem("poe2-character")).toBeNull();
+    expect(localStorage.getItem("poe2-synced-build")).toBeNull();
+    spy.mockRestore();
+  });
+});
