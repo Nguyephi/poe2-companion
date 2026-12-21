@@ -61,9 +61,10 @@ export function OptimizePanel(props: {
           Fill the tree
         </h2>
         <p className="mb-3 text-sm text-muted">
-          Finds a connected tree that spends all the points on the stats you choose. It is the best
-          one the search found, not a proven best, and it counts only the tree&apos;s own numbers:
-          gear, level and skills are not included.
+          Finds a connected tree that spends all the points on the stats you choose. It replaces
+          your current plan, including your character&apos;s nodes, except the nodes you keep. It is
+          the best one the search found, not a proven best, and it counts only the tree&apos;s own
+          numbers: gear, level and skills are not included.
         </p>
 
         <div className="mb-3 flex flex-wrap gap-4">
@@ -131,7 +132,7 @@ export function OptimizePanel(props: {
               {listed.map((key) => (
                 <li key={key} className="flex items-center gap-2">
                   <select
-                    aria-label={`Weight of ${key}`}
+                    aria-label={`Weight of ${key.replace(/\+?#/g, "N")}`}
                     className="border border-line bg-background p-1"
                     value={weights[key] ?? 0}
                     onChange={(event) =>
@@ -149,10 +150,25 @@ export function OptimizePanel(props: {
               ))}
             </ul>
             <p className="mt-2 text-sm text-muted">
-              {chosen.length === 0
-                ? "Give at least one stat a weight."
-                : `Weighing ${chosen.length} ${chosen.length === 1 ? "stat" : "stats"}.`}
+              {chosen.length === 0 ? "Give at least one stat a weight." : "Weighing:"}
             </p>
+            {chosen.length > 0 && (
+              <ul aria-label="Chosen stats" className="flex flex-col gap-1 text-sm">
+                {chosen.map(([key, weight]) => (
+                  <li key={key} className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      aria-label={`Stop weighing ${key.replace(/\+?#/g, "N")}`}
+                      onClick={() => setWeights({ ...weights, [key]: 0 })}
+                    >
+                      Remove
+                    </button>
+                    Weight {weight}: {key}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
@@ -176,9 +192,9 @@ export function OptimizePanel(props: {
             <span className="text-sm text-muted">Pick a class above to fill.</span>
           )}
         </div>
-        <p role="status" className="mt-2 text-sm text-muted">
+        <p className="mt-2 text-sm text-muted">
           {props.last
-            ? `Filled: ${props.last.main} points and ${props.last.ascendancy} ascendancy points, score ${Math.round(props.last.score * 100) / 100}, searched in ${props.last.ms} ms. Undo puts your plan back.`
+            ? `Filled: ${props.last.main} ${props.last.main === 1 ? "point" : "points"} and ${props.last.ascendancy} ascendancy ${props.last.ascendancy === 1 ? "point" : "points"}. Search score ${Math.round(props.last.score * 100) / 100} (a made-up weighting of the tree's numbers, not a game value), searched in ${props.last.ms} ms. Undo puts your plan back.`
             : ""}
         </p>
       </Panel>

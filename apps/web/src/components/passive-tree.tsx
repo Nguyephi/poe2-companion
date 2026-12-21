@@ -107,6 +107,26 @@ export function PassiveTreeViewer({
         : `class:${className ?? ""}`,
   });
   const allocated = plan.allocated;
+  const planRef = useRef(plan);
+  const runToken = useRef(0);
+  const searchRef = useRef<Search | null>(null);
+  useEffect(() => {
+    planRef.current = plan;
+  });
+  // Another class, ascendancy or character means a running search is for a plan that is gone;
+  // leaving the page ends it too.
+  const planFor = `${className ?? ""}|${ascendancyName ?? ""}|${character?.importedAt ?? ""}`;
+  useEffect(() => {
+    return () => {
+      // A counter, not a DOM node: the latest value is the one wanted here.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      runToken.current++;
+      searchRef.current?.cancel();
+      searchRef.current = null;
+      setSearch(null);
+      setLast(null);
+    };
+  }, [planFor]);
   const rows = useMemo(() => tally(statsOf(byId, allocated)), [byId, allocated]);
   const characterRows = useMemo(() => tally(statsOf(byId, characterSet)), [byId, characterSet]);
   const changed = useMemo(() => compareTallies(rows, characterRows), [rows, characterRows]);
@@ -150,6 +170,12 @@ export function PassiveTreeViewer({
     [tree],
   );
 
+  // Only stats with a number can be weighed.
+  const weighable = useMemo(
+    () => statKeys.filter((key) => key.includes("#") && !/to any Attribute/.test(key)),
+    [statKeys],
+  );
+
   const fill = (objective: Objective, budget: { main: number; ascendancy: number }) => {
     if (!tree || !setup) return;
     const started = performance.now();
@@ -162,12 +188,18 @@ export function PassiveTreeViewer({
       budget,
       pinned: [...kept],
     });
+    const token = ++runToken.current;
+    searchRef.current = run;
     setSearch(run);
     run.result.then(
       (result) => {
+        // A newer run, a change of class or leaving the page makes this answer stale.
+        if (token !== runToken.current) return;
+        searchRef.current = null;
         setSearch(null);
         if (!result) return setNotice("The search was cancelled.");
-        plan.replace(result.allocated);
+        // The latest plan, not the one from when Fill was clicked: edits made meanwhile are kept in undo.
+        planRef.current.replace(result.allocated);
         setLast({
           main: result.main,
           ascendancy: result.ascendancy,
@@ -177,6 +209,8 @@ export function PassiveTreeViewer({
         setNotice("Filled the tree.");
       },
       () => {
+        if (token !== runToken.current) return;
+        searchRef.current = null;
         setSearch(null);
         setNotice("The search failed. Try fewer points, or reload the page.");
       },
@@ -355,6 +389,7 @@ export function PassiveTreeViewer({
             disabled={!plan.canUndo}
             onClick={() => {
               plan.undo();
+              setLast(null);
               setNotice("Undid the last change.");
             }}
           >
@@ -402,7 +437,7 @@ export function PassiveTreeViewer({
       </p>
 
       <OptimizePanel
-        keys={statKeys}
+        keys={weighable}
         hasAscendancy={Boolean(setup?.ascendancy)}
         busy={search !== null}
         disabled={!setup}

@@ -63,3 +63,73 @@ describe("optimizeTree on the real tree", () => {
     }
   }, 30_000);
 });
+
+describe("presetObjective on the real tree's keys", () => {
+  const presets = [
+    "attack-speed",
+    "elemental-damage",
+    "life-defences",
+    "minions",
+    "critical",
+  ] as const;
+  const objectives = Object.fromEntries(presets.map((p) => [p, presetObjective(p, keys)]));
+  const weighted = (key: string) => presets.filter((p) => objectives[p]?.[key] !== undefined);
+
+  it("weights no drawback, event, flat amount, condition or someone else's line", () => {
+    const never = [
+      "+# to Armour while Frozen",
+      "+# to Armour for each Connected Notable Passive Skill Allocated",
+      "+# to maximum Life",
+      "Recover #% of maximum Life when you Heavy Stun a Rare or Unique Enemy",
+      "Cursed Enemies killed by you, or by Allies in your Presence, have a #% chance to explode, dealing a quarter of their maximum Life as Chaos damage",
+      "Regenerate Mana equal to #% of maximum Life per second",
+      "Shades have #% increased maximum Life",
+      "Lose #% of maximum Life and Energy Shield when you use a Chaos Skill",
+      "+#% to Critical Hit Chance of Herald Skills",
+      "+#% to Thorns Critical Hit Chance",
+      "#% increased Ballista Critical Damage Bonus",
+      "Hazards gain #% Critical Damage Bonus per second while armed, up to 100%",
+      "Attacks used by Ballistas have #% increased Attack Speed",
+      "Attacks used by Totems have #% increased Attack Speed",
+      "Enemies Frozen by you take #% increased Cold Damage",
+      "#% of Physical Damage taken as Fire Damage",
+      "Hits against you have #% increased Critical Damage Bonus",
+      "Minions deal #% increased Damage if you've Hit Recently",
+    ];
+    for (const key of never) {
+      expect(keys).toContain(key);
+      expect(weighted(key)).toEqual([]);
+    }
+  });
+
+  it("weights someone else's lines only in the minions preset", () => {
+    for (const key of [
+      "Minions have #% increased Attack Speed",
+      "Minions have #% increased maximum Life",
+      "Companions have #% increased Attack Speed",
+    ]) {
+      expect(keys).toContain(key);
+      expect(weighted(key)).toEqual(["minions"]);
+    }
+  });
+
+  it("weights the plain lines each preset is for", () => {
+    const expected: [string, (typeof presets)[number]][] = [
+      ["#% increased Attack Speed", "attack-speed"],
+      ["#% increased Skill Speed", "attack-speed"],
+      ["#% increased Fire Damage", "elemental-damage"],
+      ["Gain #% of Damage as Extra Cold Damage", "elemental-damage"],
+      ["Damage Penetrates #% Lightning Resistance", "elemental-damage"],
+      ["#% increased maximum Life", "life-defences"],
+      ["+#% to all Elemental Resistances", "life-defences"],
+      ["#% increased Armour", "life-defences"],
+      ["Minions deal #% increased Damage", "minions"],
+      ["#% increased Critical Hit Chance", "critical"],
+      ["#% increased Critical Damage Bonus", "critical"],
+    ];
+    for (const [key, preset] of expected) {
+      expect(keys).toContain(key);
+      expect(weighted(key)).toEqual([preset]);
+    }
+  });
+});

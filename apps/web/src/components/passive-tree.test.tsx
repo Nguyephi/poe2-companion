@@ -390,6 +390,34 @@ describe("Passive tree viewer", () => {
         return start;
       };
 
+      /** A node a few steps from the class start with a name no other node has, and the way there. */
+      const nearby = () => {
+        const seen = new Map<string, number>();
+        for (const n of passiveTree.nodes) seen.set(n.name, (seen.get(n.name) ?? 0) + 1);
+        const from = new Map<number, number[]>([[classStart().id, []]]);
+        const queue = [classStart().id];
+        for (let at = 0; at < queue.length; at++) {
+          const id = queue[at] as number;
+          const node = passiveTree.nodes.find((n) => n.id === id);
+          for (const next of node?.links ?? []) {
+            const target = passiveTree.nodes.find((n) => n.id === next);
+            if (
+              !target ||
+              from.has(next) ||
+              target.ascendancy ||
+              target.classStart ||
+              target.blighted
+            )
+              continue;
+            from.set(next, [...(from.get(id) ?? []), next]);
+            queue.push(next);
+            if (target.name && seen.get(target.name) === 1)
+              return { node: target, path: from.get(next) ?? [] };
+          }
+        }
+        throw new Error("no uniquely named node near the start");
+      };
+
       it("needs a class first, then asks for the points and stats that were chosen", async () => {
         const { optimize, asked } = fake([]);
         show(undefined, optimize);
@@ -409,8 +437,9 @@ describe("Passive tree viewer", () => {
       });
 
       it("puts the result in the plan, says what it did, and undo takes it back", async () => {
-        const second = classStart().links[0] ?? 0;
-        const { optimize } = fake([second]);
+        const { node: wanted, path } = nearby();
+        void wanted;
+        const { optimize } = fake(path);
         show(undefined, optimize);
         await search();
         fireEvent.change(screen.getByLabelText("Class"), {
@@ -418,8 +447,14 @@ describe("Passive tree viewer", () => {
         });
         fireEvent.click(fill());
 
-        await waitFor(() => expect(screen.getByTestId("plan-summary")).toHaveTextContent(/\+1,/));
-        expect(screen.getByText(/Filled: 1 points/)).toBeInTheDocument();
+        await waitFor(() =>
+          expect(screen.getByTestId("plan-summary")).toHaveTextContent(
+            new RegExp(`\\+${path.length},`),
+          ),
+        );
+        expect(
+          screen.getByText(new RegExp(`Filled: ${path.length} points? and`)),
+        ).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Undo" }));
         expect(screen.getByTestId("plan-summary")).toHaveTextContent("+0,");
       });
@@ -445,9 +480,64 @@ describe("Passive tree viewer", () => {
         expect(fill()).toBeEnabled();
       });
 
+      it("says so when the search is cancelled or fails, and fills nothing", async () => {
+        let cancel = () => {};
+        const hanging: Optimize = () => {
+          let settle: (value: null) => void = () => {};
+          const result = new Promise<null>((resolve) => {
+            settle = resolve;
+          });
+          cancel = () => settle(null);
+          return { result, cancel };
+        };
+        show(undefined, hanging);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.click(fill());
+        expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() =>
+          expect(screen.getByTestId("plan-notice")).toHaveTextContent("cancelled"),
+        );
+        expect(screen.getByTestId("plan-summary")).toHaveTextContent("+0,");
+        void cancel;
+      });
+
+      it("ignores an answer that arrives after the class was changed", async () => {
+        let answer: (value: {
+          allocated: number[];
+          score: number;
+          main: number;
+          ascendancy: number;
+        }) => void = () => {};
+        const slow: Optimize = () => ({
+          result: new Promise((resolve) => {
+            answer = resolve;
+          }),
+          cancel: () => {},
+        });
+        show(undefined, slow);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.click(fill());
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[1]?.name },
+        });
+        await act(async () =>
+          answer({ allocated: [nearby().node.id], score: 1, main: 1, ascendancy: 0 }),
+        );
+        expect(screen.getByTestId("plan-summary")).toHaveTextContent("+0,");
+        expect(screen.queryByText(/^Filled:/)).not.toBeInTheDocument();
+      });
+
       it("keeps a pinned node in the request", async () => {
-        const second = classStart().links[0] ?? 0;
-        const { optimize, asked } = fake([second]);
+        const { node: wanted, path } = nearby();
+        const second = wanted.id;
+        const { optimize, asked } = fake(path);
         show(undefined, optimize);
         await search();
         fireEvent.change(screen.getByLabelText("Class"), {
@@ -456,16 +546,12 @@ describe("Passive tree viewer", () => {
         fireEvent.click(fill());
         await waitFor(() => expect(asked).toHaveLength(1));
 
-        const node = passiveTree.nodes.find((n) => n.id === second);
-        fireEvent.change(await search(), { target: { value: node?.name ?? "" } });
+        fireEvent.change(await search(), { target: { value: nearby().node.name } });
         fireEvent.click(within(results()).getAllByRole("button")[0] as HTMLElement);
-        const keep = screen.queryByRole("button", { name: "Keep this node when filling" });
-        if (keep) {
-          fireEvent.click(keep);
-          fireEvent.click(fill());
-          await waitFor(() => expect(asked).toHaveLength(2));
-          expect(asked[1]?.pinned).toBeDefined();
-        }
+        fireEvent.click(screen.getByRole("button", { name: "Keep this node when filling" }));
+        fireEvent.click(fill());
+        await waitFor(() => expect(asked).toHaveLength(2));
+        expect(asked[1]?.pinned).toContain(second);
       });
     });
 

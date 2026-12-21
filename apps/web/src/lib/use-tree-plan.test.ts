@@ -103,6 +103,13 @@ describe("useTreePlan", () => {
     expect(ids(result.current.allocated)).toEqual([0, 1, 5]);
   });
 
+  it("cleans a replacement that holds nodes it may not have", () => {
+    const { result } = plan();
+    // 4 is blighted, 3 is cut off (2 is missing).
+    act(() => result.current.replace([1, 3, 4]));
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+  });
+
   it("keeps the plan for the next visit", () => {
     const first = plan();
     act(() => void first.result.current.allocate(3));

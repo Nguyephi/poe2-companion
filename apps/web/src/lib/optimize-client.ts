@@ -29,6 +29,10 @@ export const optimizeInWorker: Optimize = (input) => {
       resolve(event.data);
       worker.terminate();
     };
+    worker.onmessageerror = () => {
+      reject(new Error("The search result could not be read."));
+      worker.terminate();
+    };
     worker.onerror = (event) => {
       reject(new Error(event.message || "The search failed."));
       worker.terminate();

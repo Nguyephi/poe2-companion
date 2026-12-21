@@ -17,11 +17,13 @@
  *    of its new nodes divided by its length. A beam of `effort` partial sets is kept per number of
  *    points spent: each set is grown by its `effort` best chunks, and at every point count the
  *    `effort` best distinct sets go on. With effort 1 this is plain greedy.
- * 3. Local improvement on each finished set of the beam, and on the plain greedy set (which the
- *    beam can prune on the way): remove a leaf or a small dangling branch (up to MAX_BRANCH nodes,
- *    never a root or pinned node), regrow the same number of points with the same beam, and keep
- *    the swap if it scores strictly more. Repeated until nothing improves or MAX_SWAPS. The best
- *    improved set wins, so a larger effort never loses to effort 1's greedy line.
+ * 3. Local improvement: remove a leaf or a small dangling branch (up to MAX_BRANCH nodes, never a
+ *    root or pinned node), regrow the same number of points, and keep the swap if it scores
+ *    strictly more; repeated until nothing improves or MAX_SWAPS. It runs on the plain greedy set
+ *    (regrowing greedily: this is exactly the effort-1 result) and, with effort above 1, on the
+ *    beam's IMPROVE_TOP best finished sets (regrowing with a beam of REFILL_EFFORT). The best
+ *    improved set wins, so any effort scores at least what effort 1 scores. A larger effort above
+ *    1 is usually better but not always: a beam is not monotone in its width.
  *
  * A node's value is its own stat lines scored by the objective; the objective is linear in the
  * tally, so a set's score is the sum of its nodes' values. Ties go to the lowest node id
@@ -124,55 +126,86 @@ export function scoreAllocation(
 // Presets
 
 interface PresetTable {
-  /** First matching pattern gives the key's weight. */
+  /** Whole-key patterns (anchored): the first that matches gives the key's weight. */
   weights: readonly (readonly [RegExp, number])[];
-  /** Keys matching any of these get nothing. */
-  exclude: readonly RegExp[];
+  /** Whether lines about minions and companions may count (only the minions preset). */
+  minions?: true;
 }
 
-/** Lines about someone else: minions, companions, totems, enemies, allies, hits taken. */
-const OTHERS = /^(?:Minions?|Companions?|Totems?|Enemies|Allies)\b|\bagainst you\b|\bby Totems\b/;
+/**
+ * Keys no preset weights, whatever its pattern says: drawbacks and one-off events (Lose, Recover,
+ * Regenerate, Sacrifice), conditions (while, when, if, per, for each), lines about enemies, shades,
+ * or hits taken, and lines that only apply to an item slot ("Body Armour grants").
+ */
+const NEVER =
+  /\b(?:Lose|Recover|Regenerate|Sacrifice|while|when|if|per|for each|Enemies|Shades?|Body Armour grants)\b|\bagainst you\b/i;
+/** Lines about someone other than the character, left out of every preset but minions. */
+const SOMEONE_ELSE =
+  /\b(?:Minions?|Companions?|Totems?|Ballistas?|Allies|Herald|Thorns|Hazards)\b/i;
+
+const ELEMENT = "(?:Fire|Cold|Lightning|Elemental)";
 
 /**
- * Keyword tables. Weights compare the numbers as written: 1% of one stat is worth 1% of another.
- * Conditional lines ("while Dual Wielding") count in full.
+ * Preset tables. A key must match a whole pattern, so the stat kind counts as well as the
+ * keyword: "#% increased maximum Life" is weighted, flat "+# to maximum Life" is not (flat amounts
+ * and percentages are not comparable, so flat lines are left out). Weights compare the numbers as
+ * written: 1% of one stat is worth 1% of another. Lines restricted to a weapon type count half.
  */
 const PRESETS: Record<ObjectivePreset, PresetTable> = {
-  // Attack and skill speed; cast speed is left out.
+  // Attack and skill speed. Cast speed alone is left out.
   "attack-speed": {
     weights: [
-      [/\bAttack (?:and Cast )?Speed\b/, 1],
-      [/\bSkill Speed\b/, 1],
+      [/^#% (?:increased|more) (?:Melee )?(?:Attack|Skill|Attack and Cast) Speed$/, 1],
+      [/^#% increased Attack Speed with [A-Z][\w ]+$/, 0.5],
     ],
-    exclude: [OTHERS],
   },
-  // Fire, cold, lightning and elemental damage, and penetration of those resistances.
+  // Fire, cold, lightning and elemental damage, extra damage as an element, and penetration.
   "elemental-damage": {
     weights: [
-      [/\b(?:Fire|Cold|Lightning|Elemental) Damage\b/, 1],
-      [/\bPenetrates\b.*\b(?:Fire|Cold|Lightning|Elemental) Resistances?\b/, 1],
+      [new RegExp(`^#% (?:increased|more) (?:Attack )?${ELEMENT} Damage(?: with Attacks)?$`), 1],
+      [new RegExp(`^Gain #% of (?:(?:Physical|Elemental) )?Damage as Extra ${ELEMENT} Damage$`), 1],
+      [new RegExp(`^(?:Attack )?Damage Penetrates #% (?:of Enemy )?${ELEMENT} Resistances?$`), 1],
     ],
-    // Damage taken, and defences that only name an element.
-    exclude: [OTHERS, /\btaken\b|\bDamage reduction\b|\balso applies to\b|\bRecouped\b/],
   },
-  // Life and resistances in full, armour, evasion and energy shield at half.
+  // Life and resistances in full; armour, evasion and energy shield at half.
   "life-defences": {
     weights: [
-      [/\bmaximum Life\b/, 1],
-      [/\bto (?:all Elemental|Fire|Cold|Lightning|Chaos) Resistances?\b/, 1],
-      [/\b(?:Armour|Evasion Rating|Energy Shield)\b/, 0.5],
+      [/^#% (?:increased|more) maximum Life(?:, Mana and Energy Shield)?$/, 1],
+      [/^\+#% to (?:all Elemental|Fire|Cold|Lightning|Chaos) Resistances?$/, 1],
+      [/^\+#% to Maximum (?:Fire|Cold|Lightning|Chaos) Resistance$/, 1],
+      [
+        /^#% (?:increased|more) (?:Armour|Evasion Rating|maximum Energy Shield|Armour and Evasion Rating|Armour, Evasion and Energy Shield)$/,
+        0.5,
+      ],
     ],
-    exclude: [OTHERS, /\bPenetrat|\bBreak\b|\bBody Armour grants\b/],
   },
-  // Anything minions or companions get.
+  // What minions and companions get: damage, speed, life, resistances, area, crit.
   minions: {
-    weights: [[/\b(?:Minions?|Companions?)\b/, 1]],
-    exclude: [/\bif a Minion has been killed\b|\bDamageable Companion's Life\b/],
+    minions: true,
+    weights: [
+      [/^(?:Minions|Companions) deal #% increased (?:Physical )?Damage$/, 1],
+      [
+        /^(?:Minions|Companions) have #% increased (?:Attack Speed|Cast Speed|Attack and Cast Speed|maximum Life|Area of Effect|Critical Damage Bonus|Evasion Rating)$/,
+        1,
+      ],
+      [
+        /^(?:Minions|Companions) have \+#% to (?:all Elemental|Fire|Cold|Lightning|Chaos) Resistances?$/,
+        1,
+      ],
+      [
+        /^(?:Minions|Companions) gain #% (?:of (?:Elemental|Physical) )?Damage as (?:Extra )?\w+ Damage$/i,
+        1,
+      ],
+    ],
   },
   // Critical hit chance and critical damage bonus.
   critical: {
-    weights: [[/\bCritical (?:Hit Chance|Damage Bonus|Spell Damage Bonus)\b/, 1]],
-    exclude: [OTHERS, /\bBody Armour grants\b/],
+    weights: [
+      [/^#% increased Critical (?:Hit Chance|Damage Bonus|Spell Damage Bonus)$/, 1],
+      [/^#% increased Critical Hit Chance for Spells$/, 1],
+      [/^#% increased Critical Damage Bonus for Attack Damage$/, 1],
+      [/^#% increased Critical Damage Bonus with [A-Z][\w ]+$/, 0.5],
+    ],
   },
 };
 
@@ -181,7 +214,8 @@ export function presetObjective(preset: ObjectivePreset, keys: readonly string[]
   const table = PRESETS[preset];
   const objective: Record<string, number> = {};
   for (const key of [...new Set(keys)].sort()) {
-    if (!key.includes("#") || table.exclude.some((pattern) => pattern.test(key))) continue;
+    if (!key.includes("#") || NEVER.test(key)) continue;
+    if (!table.minions && SOMEONE_ELSE.test(key)) continue;
     const weight = table.weights.find(([pattern]) => pattern.test(key))?.[1];
     if (weight !== undefined) objective[key] = weight;
   }
@@ -438,7 +472,8 @@ class Search {
 
   /** Like `grow`, but every distinct finished set of the beam, best first. */
   growAll(base: State, pass: number, budget: number, effort: number): State[] {
-    if (budget <= 0) return [base];
+    if (!(budget > 0)) return [base];
+    budget = Math.min(budget, this.g.n);
     const levels: State[][] = Array.from({ length: budget + 1 }, () => []);
     levels[0]?.push(base);
     let top = -1;
@@ -611,7 +646,9 @@ function distinctBest(states: readonly State[], count: number): State[] {
   return distinct.sort(byScore).slice(0, count);
 }
 
-const points = (budget: number) => (Number.isFinite(budget) ? Math.max(0, Math.floor(budget)) : 0);
+/** NaN or negative is 0; Infinity stays, and is clamped to what the pass can take. */
+const points = (budget: number) =>
+  Number.isNaN(budget) ? 0 : Math.max(0, Number.isFinite(budget) ? Math.floor(budget) : budget);
 
 /** A strong connected set of nodes for the objective within the budget. See the file header. */
 export function optimizeTree(input: OptimizeInput): OptimizeResult {
@@ -645,17 +682,22 @@ export function optimizeTree(input: OptimizeInput): OptimizeResult {
     [MAIN, points(input.budget.main)],
     [ASCENDANCY, points(input.budget.ascendancy)],
   ] as const) {
-    const left = budget - spent(pass);
+    // Never more than the pass has nodes left to take, so a huge budget costs nothing extra.
+    let open = 0;
+    for (let at = 0; at < g.n; at++) if (g.kind[at] === pass && !g.root[at]) open++;
+    const left = Math.min(budget, open) - spent(pass);
     if (left <= 0 || roots.length === 0) continue;
-    // The beam's finished sets, and the greedy line (the beam can prune it on the way), each
-    // improved; the best wins.
+    // The greedy line improved with refill width 1 is exactly what effort 1 returns; the beam's
+    // best finished sets are improved with a wider refill. The best of all wins.
     const from = state;
-    const grown = search.growAll(from, pass, left, effort).slice(0, IMPROVE_TOP);
-    if (effort > 1) grown.push(...search.growAll(from, pass, left, 1));
-    const refill = Math.min(effort, REFILL_EFFORT);
-    const improved = distinctBest(grown, grown.length).map((s) =>
-      search.improve(s, pass, locked, refill),
-    );
+    const improved = search
+      .growAll(from, pass, left, 1)
+      .map((s) => search.improve(s, pass, locked, 1));
+    if (effort > 1) {
+      const beam = search.growAll(from, pass, left, effort).slice(0, IMPROVE_TOP);
+      const refill = Math.min(effort, REFILL_EFFORT);
+      for (const s of beam) improved.push(search.improve(s, pass, locked, refill));
+    }
     state = improved.reduce((best, s) =>
       s.members.length > best.members.length ||
       (s.members.length === best.members.length && byScore(s, best) < 0)

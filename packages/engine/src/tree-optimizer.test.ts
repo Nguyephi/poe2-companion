@@ -351,39 +351,112 @@ describe("optimizeTree", () => {
   });
 });
 
+describe("optimizeTree local improvement", () => {
+  it("fixes a greedy pick that only a later swap shows to be worse", () => {
+    // 3 points. Greedy growth takes 2 (ratio 10) before 3-4 (ratio 9): 10 + 18 = 28. Node 5 (11)
+    // only becomes one step away once 4 is in, so only the swap (drop 2, regrow 1) finds
+    // {3, 4, 5} = 29. With effort 1 there is no beam, so the swap is the only way there.
+    const nodes = graph(
+      { 2: { stats: fire(10) }, 4: { stats: fire(18) }, 5: { stats: fire(11) } },
+      [
+        [1, 2],
+        [1, 3],
+        [3, 4],
+        [4, 5],
+      ],
+    );
+    const result = optimizeTree(base(nodes, { budget: { main: 3, ascendancy: 0 }, effort: 1 }));
+    expect(new Set(result.allocated)).toEqual(new Set([1, 3, 4, 5]));
+    expect(result.score).toBe(29);
+  });
+
+  it("never scores below effort 1 at any effort", () => {
+    for (const seed of [2, 4, 6, 8]) {
+      const input = base(bigGraph(250, seed), { budget: { main: 30, ascendancy: 0 } });
+      const greedy = optimizeTree({ ...input, effort: 1 }).score;
+      for (const effort of [2, 4, 8]) {
+        expect(optimizeTree({ ...input, effort }).score).toBeGreaterThanOrEqual(greedy);
+      }
+    }
+  });
+});
+
+describe("optimizeTree odd inputs", () => {
+  const nodes = bigGraph(120, 13);
+  const input = base(nodes, { budget: { main: 10, ascendancy: 0 } });
+
+  it("clamps effort: 0 and -1 act as 1, NaN as the default 4, 65 as 64", () => {
+    expect(optimizeTree({ ...input, effort: 0 })).toEqual(optimizeTree({ ...input, effort: 1 }));
+    expect(optimizeTree({ ...input, effort: -1 })).toEqual(optimizeTree({ ...input, effort: 1 }));
+    expect(optimizeTree({ ...input, effort: Number.NaN })).toEqual(optimizeTree(input));
+    expect(optimizeTree({ ...input, effort: 65 })).toEqual(optimizeTree({ ...input, effort: 64 }));
+  });
+
+  it("spends nothing for a NaN or negative budget, and everything for an endless one", () => {
+    const none = { allocated: [1], main: 0, ascendancy: 0 };
+    expect(optimizeTree({ ...input, budget: { main: Number.NaN, ascendancy: 0 } })).toMatchObject(
+      none,
+    );
+    expect(optimizeTree({ ...input, budget: { main: -5, ascendancy: -1 } })).toMatchObject(none);
+    for (const main of [Number.POSITIVE_INFINITY, 1e9]) {
+      const all = optimizeTree({ ...input, budget: { main, ascendancy: 0 } });
+      expect(all.main).toBe(119);
+      expectConnected(nodes, all, [1]);
+    }
+  });
+
+  it("allocates nothing without roots", () => {
+    expect(optimizeTree({ ...input, roots: [] })).toEqual({
+      allocated: [],
+      score: 0,
+      main: 0,
+      ascendancy: 0,
+    });
+  });
+});
+
 describe("presetObjective", () => {
   const keys = [
     "#% increased Attack Speed",
     "#% increased Attack Speed with Daggers",
+    "#% increased Attack Speed while Dual Wielding",
     "#% increased Skill Speed",
     "#% increased Cast Speed",
+    "Attacks used by Ballistas have #% increased Attack Speed",
     "Minions have #% increased Attack and Cast Speed",
     "#% increased Fire Damage",
+    "Gain #% of Damage as Extra Lightning Damage",
     "Damage Penetrates #% Cold Resistance",
-    "#% of Armour also applies to Fire Damage",
+    "+#% of Armour also applies to Fire Damage",
     "Companions gain #% Damage as Extra Cold Damage",
     "#% increased maximum Life",
+    "+# to maximum Life",
+    "Lose #% of maximum Life and Energy Shield when you use a Chaos Skill",
     "#% increased Evasion Rating",
+    "+# to Armour while Frozen",
     "+#% to Fire Resistance",
     "Minions deal #% increased Damage",
+    "Minions deal #% increased Damage if you've Hit Recently",
     "#% increased Critical Hit Chance",
-    "Hits against you have #% reduced Critical Damage Bonus",
+    "#% increased Critical Damage Bonus with Bows",
+    "+#% to Critical Hit Chance of Herald Skills",
+    "Hits against you have #% increased Critical Damage Bonus",
   ];
 
-  it("weights only the keys its keywords name", () => {
+  it("weights a key only when its whole form matches, not just a keyword", () => {
     expect(presetObjective("attack-speed", keys)).toEqual({
       "#% increased Attack Speed": 1,
-      "#% increased Attack Speed with Daggers": 1,
+      "#% increased Attack Speed with Daggers": 0.5,
       "#% increased Skill Speed": 1,
     });
     expect(presetObjective("elemental-damage", keys)).toEqual({
       "#% increased Fire Damage": 1,
+      "Gain #% of Damage as Extra Lightning Damage": 1,
       "Damage Penetrates #% Cold Resistance": 1,
     });
     expect(presetObjective("life-defences", keys)).toEqual({
       "#% increased maximum Life": 1,
       "#% increased Evasion Rating": 0.5,
-      "#% of Armour also applies to Fire Damage": 0.5,
       "+#% to Fire Resistance": 1,
     });
     expect(presetObjective("minions", keys)).toEqual({
@@ -391,6 +464,9 @@ describe("presetObjective", () => {
       "Companions gain #% Damage as Extra Cold Damage": 1,
       "Minions deal #% increased Damage": 1,
     });
-    expect(presetObjective("critical", keys)).toEqual({ "#% increased Critical Hit Chance": 1 });
+    expect(presetObjective("critical", keys)).toEqual({
+      "#% increased Critical Hit Chance": 1,
+      "#% increased Critical Damage Bonus with Bows": 0.5,
+    });
   });
 });
