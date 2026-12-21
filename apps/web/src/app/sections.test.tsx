@@ -39,7 +39,7 @@ describe("Settings page", () => {
     expect(helper.getByRole("status")).toHaveTextContent("Helper connected");
     expect(helper.getByRole("heading", { name: "Run it" })).toBeInTheDocument();
     expect(helper.getByText("pnpm helper:dev")).toBeInTheDocument();
-    expect(section("Desktop helper").querySelector("kbd")).toHaveTextContent("Ctrl+D");
+    expect(section("Desktop helper").querySelector("kbd")).toHaveTextContent("F8");
     expect(helper.getByRole("heading", { name: "Good to know" })).toBeInTheDocument();
     expect(helper.getByText(/puts your clipboard back/)).toBeInTheDocument();
     expect(helper.getByRole("link", { name: "loot appraisal" })).toHaveAttribute("href", "/loot");

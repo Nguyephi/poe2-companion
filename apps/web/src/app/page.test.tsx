@@ -7,7 +7,7 @@ describe("Home page", () => {
   it("says how to check an item and links to the loot appraisal and helper", () => {
     render(<Home />, { wrapper: CharacterProvider });
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ctrl+D");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("F8");
     expect(screen.getByRole("link", { name: "Open the loot appraisal" })).toHaveAttribute(
       "href",
       "/loot",

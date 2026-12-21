@@ -19,7 +19,7 @@ export default function Home() {
       <h1 className="text-4xl font-semibold sm:text-5xl">
         Hover an item.
         <br />
-        Press <Keys combo="Ctrl+D" />
+        Press <Keys combo="F8" />
       </h1>
       <p className="mt-5 max-w-prose text-lg text-muted">
         The desktop helper copies the item you are pointing at, and it appears in your browser
