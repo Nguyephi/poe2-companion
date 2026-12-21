@@ -78,6 +78,26 @@ describe("pathTo", () => {
   });
 });
 
+describe("pathTo, from what is connected", () => {
+  it("does not hang a path on an island that no root reaches", () => {
+    // 13 is allocated but cut off from the roots; nothing may be attached to it.
+    const lonely = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0]),
+      node(20, [21]),
+      node(21, [20, 22]),
+      node(22, [21]),
+    ]);
+    const only: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+    expect(pathTo(lonely, new Set([0, 20]), only, 22)).toBeNull();
+  });
+
+  it("gives the same answer every time when two routes are equally short", () => {
+    const first = pathTo(graph, set(), setup, 5);
+    for (let i = 0; i < 5; i++) expect(pathTo(graph, set(), setup, 5)).toEqual(first);
+  });
+});
+
 describe("notAllocatableBecause", () => {
   it("says why, in words", () => {
     expect(notAllocatableBecause(graph, setup, 8)).toMatch(/cannot be allocated/i);

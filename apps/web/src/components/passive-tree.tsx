@@ -45,7 +45,9 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   const [focus, setFocus] = useState<{ id: number; seq: number } | null>(null);
   const [chosenClass, setChosenClass] = useState("");
   const [chosenAscendancy, setChosenAscendancy] = useState("");
-  const [notice, setNotice] = useState("");
+  const [noticeState, setNoticeState] = useState({ text: "", n: 0 });
+  // A new number each time, so a message that repeats is announced again.
+  const setNotice = (text: string) => setNoticeState((was) => ({ text, n: was.n + 1 }));
   const searchId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -69,8 +71,9 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   const characterSet = useMemo(() => new Set(characterIds), [characterIds]);
   const graph = useMemo(() => buildGraph(tree?.nodes ?? []), [tree]);
   const className = character?.build.className ?? (chosenClass || null);
-  const ascendancyName = character
-    ? (character.build.ascendancy ?? null)
+  const ownClass = Boolean(character?.build.className);
+  const ascendancyName = ownClass
+    ? (character?.build.ascendancy ?? null)
     : chosenAscendancy || null;
   const setup = useMemo(
     () => (tree ? setupFor(tree, className, ascendancyName) : null),
@@ -81,11 +84,13 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
     setup,
     base: characterIds,
     // Until the tree has loaded there is nothing to plan on: that is a plan of its own.
+    // The plan belongs to who is being planned for, not to when the build was imported: saving in
+    // PoB2 or pasting the same code again keeps it. Picking another ascendancy keeps it too.
     planKey: !tree
       ? "loading"
       : character
-        ? `character:${character.importedAt}`
-        : `class:${className ?? ""}:${ascendancyName ?? ""}`,
+        ? `character:${className ?? ""}:${character.source.kind === "pob2-sync" ? character.source.name : "code"}`
+        : `class:${className ?? ""}`,
   });
   const allocated = plan.allocated;
   const previewAdd = useMemo(() => {
@@ -104,7 +109,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
       setNotice(
         removed.length === 0
           ? "This node is where your tree starts, so it stays."
-          : `Removed ${count(removed.length, "node")}, refunding ${count(removed.length, "point")}.`,
+          : `Removed ${count(removed.length, "node")}, refunding ${refundText(graph, removed)}.`,
       );
       return;
     }
@@ -216,7 +221,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
       />
 
       <div className="flex flex-col gap-2">
-        {!character && (
+        {!ownClass && (
           <div className="flex flex-wrap gap-4">
             <label className="flex flex-col gap-1">
               Class
@@ -267,7 +272,10 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
             type="button"
             className="btn btn-quiet"
             disabled={!plan.canUndo}
-            onClick={() => plan.undo()}
+            onClick={() => {
+              plan.undo();
+              setNotice("Undid the last change.");
+            }}
           >
             Undo
           </button>
@@ -289,13 +297,18 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
           aria-live="polite"
           className="text-sm text-muted"
         >
-          {notice || (plan.restarted ? "Your character changed, so the plan started again." : "")}
+          <span key={noticeState.n}>{noticeState.text}</span>
         </p>
+        {plan.restarted && (
+          <p role="status" className="text-sm text-muted">
+            Another character or class, so the plan started again from its tree.
+          </p>
+        )}
       </div>
 
       <p className="text-sm text-muted">
         {character ? (
-          `Your character: ${onMap} allocated nodes on the map, drawn in gold.`
+          `Your character: ${onMap} allocated nodes on the map, the plan is drawn in gold.`
         ) : (
           <>
             Import a character on{" "}
@@ -334,7 +347,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
                   allocated={allocated.has(shown.id)}
                   isRoot={setup.roots.includes(shown.id)}
                   add={pathTo(graph, allocated, setup, shown.id)?.length ?? null}
-                  refund={release(graph, allocated, setup, shown.id).removed.length}
+                  refund={refundText(graph, release(graph, allocated, setup, shown.id).removed)}
                   onAllocate={() => toggle(shown.id)}
                   onRemove={() => toggle(shown.id)}
                 />
@@ -371,6 +384,17 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   );
 }
 
+/** "3 points", or "3 points and 1 ascendancy point": the two are spent apart. */
+function refundText(graph: ReturnType<typeof buildGraph>, ids: readonly number[]): string {
+  const ascendancy = ids.filter((id) => graph.get(id)?.ascendancy).length;
+  const main = ids.length - ascendancy;
+  const parts = [
+    ...(main > 0 || ascendancy === 0 ? [count(main, "point")] : []),
+    ...(ascendancy > 0 ? [count(ascendancy, "ascendancy point")] : []),
+  ];
+  return parts.join(" and ");
+}
+
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The buttons for the same action as a click, which keyboard and touch users can reach. */
@@ -379,7 +403,7 @@ function NodeActions(props: {
   allocated: boolean;
   isRoot: boolean;
   add: number | null;
-  refund: number;
+  refund: string;
   onAllocate(): void;
   onRemove(): void;
 }) {
@@ -388,7 +412,7 @@ function NodeActions(props: {
   if (props.allocated) {
     return (
       <button type="button" className="btn btn-quiet mt-2" onClick={props.onRemove}>
-        Remove (refunds {count(props.refund, "point")})
+        Remove (refunds {props.refund})
       </button>
     );
   }

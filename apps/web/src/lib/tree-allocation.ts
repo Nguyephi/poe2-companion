@@ -6,7 +6,8 @@
  *
  * Not modelled (the data does not say): how many points a level gives, weapon sets, attribute
  * choices, multiple-choice nodes, unlock constraints. Unconfirmed: whether a path may run through
- * another class's start node; here it may not.
+ * another class's start node (here it may not), and whether a path may pass through the tree's
+ * "mastery" nodes (here it may, and each costs a point).
  */
 
 export interface GraphNode {
@@ -89,7 +90,8 @@ export function pathTo(
 
   const from = new Map<number, number | null>();
   const queue: number[] = [];
-  for (const id of [...allocated, ...setup.roots]) {
+  // Only from what is joined to a root, the same test `release` uses for what stays.
+  for (const id of connectedFromRoots(graph, allocated, setup)) {
     if (!from.has(id)) {
       from.set(id, null);
       queue.push(id);

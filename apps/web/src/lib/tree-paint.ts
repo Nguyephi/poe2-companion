@@ -167,7 +167,7 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
     ctx.stroke();
   }
 
-  // The plan against the character, told by shape as well as colour: a double ring and a plus for
+  // The plan against the character, told by shape as well as colour: a ring and a plus for
   // what was added, a dashed ring and a cross for what was removed; the preview is dashed too.
   const mark = (
     ids: ReadonlySet<number> | undefined,
@@ -209,7 +209,7 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   mark(added, GOLD, false, "plus");
   mark(removed, CUT, true, "cross");
   mark(previewAdd, TEXT, true);
-  mark(previewCut, CUT, true);
+  mark(previewCut, CUT, true, "cross");
 
   // Names: notables and keystones when zoomed in; matches from further out.
   ctx.font = "12px system-ui, sans-serif";

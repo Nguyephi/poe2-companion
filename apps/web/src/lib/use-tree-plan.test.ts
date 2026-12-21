@@ -126,6 +126,61 @@ describe("useTreePlan", () => {
     expect(ids(plan().result.current.allocated)).toEqual([0, 1]);
   });
 
+  it("keeps the main-tree plan when only the ascendancy changes", () => {
+    const withAscendancy = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0, 2, 10]),
+      node(2, [1]),
+      node(10, [1, 11], { kind: "ascendancy-start", ascendancy: "A1" }),
+      node(11, [10], { ascendancy: "A1" }),
+    ]);
+    const none: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+    const asc: Setup = { classIndex: 0, ascendancy: "A1", roots: [0, 10] };
+    const { result, rerender } = renderHook(
+      (props: { setup: Setup }) =>
+        useTreePlan({ graph: withAscendancy, setup: props.setup, base: [], planKey: "class:X" }),
+      { initialProps: { setup: none } },
+    );
+    act(() => void result.current.allocate(2));
+    rerender({ setup: asc });
+    act(() => void result.current.allocate(11));
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 10, 11]);
+
+    rerender({ setup: none });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+  });
+
+  it("comes back through the loading key, and writes nothing while there is no setup", () => {
+    const first = plan();
+    act(() => void first.result.current.allocate(3));
+    first.unmount();
+
+    const { result, rerender } = renderHook(
+      (props: { planKey: string; setup: Setup | null }) =>
+        useTreePlan({ graph, base: [0, 1], ...props }),
+      { initialProps: { planKey: "loading", setup: null as Setup | null } },
+    );
+    expect(JSON.parse(localStorage.getItem("poe2-tree-plan") ?? "{}").nodes).toContain(3);
+    rerender({ planKey: "a", setup });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+    expect(result.current.restarted).toBe(false);
+  });
+
+  it("does not say it restarted when there was no class to plan for", () => {
+    const first = plan();
+    act(() => void first.result.current.allocate(3));
+    first.unmount();
+    const { result } = plan("class::", [], null);
+    expect(result.current.restarted).toBe(false);
+  });
+
+  it("drops stored nodes that are cut off, blighted, or not allowed", () => {
+    // 2 is cut off (1 is not stored), 4 is blighted.
+    localStorage.setItem("poe2-tree-plan", JSON.stringify({ key: "a", nodes: [3, 4, 5] }));
+    const { result } = plan("a", [], setup);
+    expect(ids(result.current.allocated)).toEqual([0]);
+  });
+
   it("works when storage refuses to save", () => {
     const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("full");

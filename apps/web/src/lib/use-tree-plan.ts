@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  connectedFromRoots,
   notAllocatableBecause,
   pathTo,
   pointsUsed,
@@ -35,6 +36,22 @@ function baseSet(graph: Graph, setup: Setup | null, base: readonly number[]): Se
   return new Set([...base.filter((id) => graph.has(id)), ...(setup?.roots ?? [])]);
 }
 
+/** Keeps what the rules allow: allowed nodes joined to a root, plus the character's own. */
+function sanitize(
+  graph: Graph,
+  setup: Setup | null,
+  nodes: ReadonlySet<number>,
+  base: ReadonlySet<number>,
+): Set<number> {
+  if (!setup) return new Set(nodes);
+  const allowed = new Set(
+    [...nodes].filter((id) => base.has(id) || notAllocatableBecause(graph, setup, id) === null),
+  );
+  for (const id of setup.roots) allowed.add(id);
+  const joined = connectedFromRoots(graph, allowed, setup);
+  return new Set([...allowed].filter((id) => joined.has(id) || base.has(id)));
+}
+
 /** The saved plan if it is for this key, else the character's nodes. */
 function start(input: Input): State {
   const { graph, setup, planKey } = input;
@@ -49,7 +66,8 @@ function start(input: Input): State {
           key: planKey,
           allocated: baseSet(graph, setup, input.base),
           undo: [],
-          restarted: true,
+          // Only a restart when there is something to plan on: with no class nothing is lost.
+          restarted: setup !== null,
         };
       }
       const nodes = stored.nodes.filter(
@@ -57,7 +75,12 @@ function start(input: Input): State {
       );
       return {
         key: planKey,
-        allocated: new Set([...nodes, ...(setup?.roots ?? [])]),
+        allocated: sanitize(
+          graph,
+          setup,
+          new Set([...nodes, ...(setup?.roots ?? [])]),
+          baseSet(graph, setup, input.base),
+        ),
         undo: [],
         restarted: false,
       };
@@ -82,7 +105,14 @@ export function useTreePlan(input: Input) {
     current = start(input);
     setState(current);
   }
-  const { allocated, undo, restarted } = current;
+  const { undo, restarted } = current;
+  const characterNodes = input.base;
+  const base = useMemo(() => baseSet(graph, setup, characterNodes), [graph, setup, characterNodes]);
+  // Read through the rules, so choosing another ascendancy drops only that ascendancy's nodes.
+  const allocated = useMemo(
+    () => sanitize(graph, setup, current.allocated, base),
+    [graph, setup, current.allocated, base],
+  );
 
   useEffect(() => {
     if (!setup) return;
@@ -93,8 +123,6 @@ export function useTreePlan(input: Input) {
     }
   }, [allocated, planKey, setup]);
 
-  const characterNodes = input.base;
-  const base = useMemo(() => baseSet(graph, setup, characterNodes), [graph, setup, characterNodes]);
   const added = useMemo(
     () => new Set([...allocated].filter((id) => !base.has(id))),
     [allocated, base],

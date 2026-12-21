@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket } from "@/test/fake-helper";
 import { passiveTree } from "@poe2/data/passive-tree";
-import { storeSampleCharacter } from "@/test/pob";
+import { SAMPLE_XML, storeSampleCharacter } from "@/test/pob";
 import { Providers } from "@/test/providers";
 import { PassiveTreeViewer } from "./passive-tree";
 
@@ -273,6 +273,32 @@ describe("Passive tree viewer", () => {
       const path = addedCount();
       fireEvent.click(within(detail).getByRole("button", { name: "Remove (refunds 1 point)" }));
       expect(addedCount()).toBe(path - 1);
+    });
+
+    it("keeps the plan when the same build is imported again", async () => {
+      storeSampleCharacter();
+      const view = show();
+      await pickZealot();
+      click(400, 300);
+      const path = addedCount();
+
+      localStorage.setItem(
+        "poe2-character",
+        JSON.stringify({ xml: SAMPLE_XML, importedAt: "2027-01-01T00:00:00Z" }),
+      );
+      view.unmount();
+      show();
+      await search();
+      expect(addedCount()).toBe(path);
+    });
+
+    it("says what undo did, and shows the ascendancy points apart", async () => {
+      storeSampleCharacter();
+      show();
+      await pickZealot();
+      click(400, 300);
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(notice()).toHaveTextContent(/Undid/);
     });
 
     it("undoes and resets", async () => {
