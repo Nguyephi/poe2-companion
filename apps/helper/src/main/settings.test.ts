@@ -46,12 +46,12 @@ describe("isAllowedOrigin", () => {
 });
 
 describe("readSettings", () => {
-  it("uses Ctrl+D by default", () => {
-    expect(readSettings(null).hotkey).toBe("Ctrl+D");
+  it("uses F8 by default (D is a movement key, and a bare F key keeps Ctrl free)", () => {
+    expect(readSettings(null).hotkey).toBe("F8");
   });
 
   it("keeps a saved hotkey as it is, including the old default Alt+Shift+D", () => {
-    for (const hotkey of ["Ctrl+D", "Alt+Shift+D"]) {
+    for (const hotkey of ["Ctrl+D", "Alt+Shift+D", "Ctrl+Shift+F"]) {
       const saved = serializeSettings({ ...DEFAULT_SETTINGS, hotkey });
       expect(readSettings(saved).hotkey).toBe(hotkey);
     }
@@ -62,6 +62,40 @@ describe("readSettings", () => {
       '{"hotkey":"Alt+D","appUrl":"http://localhost:3000","showOverlay":true,"port":5000}';
 
     expect(readSettings(old)).toEqual({ ...DEFAULT_SETTINGS, port: 5000 });
+  });
+
+  it("moves a version 2 file off the old default Ctrl+D to F8, keeping its other values", () => {
+    const old = JSON.stringify({
+      version: 2,
+      hotkey: "Ctrl+D",
+      appUrl: "http://localhost:3000",
+      port: 5000,
+    });
+
+    expect(readSettings(old)).toEqual({ ...DEFAULT_SETTINGS, port: 5000 });
+  });
+
+  it("moves a file from before versions, with Alt+D, to F8 as well", () => {
+    expect(readSettings('{"hotkey":"Alt+D"}').hotkey).toBe("F8");
+  });
+
+  it("keeps Alt+D in a version 2 file (it was chosen there, not a default)", () => {
+    expect(readSettings('{"version":2,"hotkey":"Alt+D"}').hotkey).toBe("Alt+D");
+  });
+
+  it("ignores a non-string hotkey in a version 2 file", () => {
+    expect(readSettings('{"version":2,"hotkey":5}').hotkey).toBe("F8");
+  });
+
+  it("does not touch a file from a newer version", () => {
+    expect(readSettings('{"version":4,"hotkey":"Ctrl+D"}').hotkey).toBe("Ctrl+D");
+  });
+
+  it("keeps Ctrl+D when it was chosen after the change", () => {
+    const saved = serializeSettings({ ...DEFAULT_SETTINGS, hotkey: "Ctrl+D" });
+
+    expect(readSettings(saved).hotkey).toBe("Ctrl+D");
+    expect(JSON.parse(saved)).toMatchObject({ version: 3 });
   });
 
   it("keeps Alt+D when it was chosen after the change", () => {

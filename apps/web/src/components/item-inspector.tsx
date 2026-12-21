@@ -19,7 +19,7 @@ export function ItemInspector() {
         <Appraisal key={shown.fingerprint} item={shown.item} />
       ) : (
         <p className="text-muted">
-          No item yet. Hover an item in game and press the helper hotkey (Ctrl+D by default).
+          No item yet. Hover an item in game and press the helper hotkey (F8 by default).
         </p>
       )}
       {captures.length > 0 && (

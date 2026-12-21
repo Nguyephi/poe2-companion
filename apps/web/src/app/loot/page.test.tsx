@@ -38,7 +38,7 @@ describe("Loot appraisal", () => {
     render(<LootPage />, { wrapper: Providers });
 
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
-    expect(screen.getByText(/Ctrl\+D by default/)).toBeInTheDocument();
+    expect(screen.getByText(/F8 by default/)).toBeInTheDocument();
   });
 
   it("shows a breakdown of a captured item, including lines it could not read", () => {
