@@ -8,15 +8,18 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  hotkey: "Ctrl+D",
+  hotkey: "F8",
   appUrl: "http://localhost:3000",
   port: 47321,
 };
 
 /** Saved with the settings, so that files from before it can be told apart and migrated. */
-const VERSION = 2;
-/** The default hotkey in files without a version. */
-const OLD_DEFAULT_HOTKEY = "Alt+D";
+const VERSION = 3;
+/** The default of each older settings version; a file still holding it moves to the new default. */
+const OLD_DEFAULT_HOTKEY_BY_VERSION = new Map<number, string>([
+  [1, "Alt+D"], // files without a version count as 1
+  [2, "Ctrl+D"],
+]);
 
 export const serializeSettings = (settings: Settings) =>
   JSON.stringify({ version: VERSION, ...settings }, null, 2);
@@ -58,7 +61,8 @@ function appOrigin(appUrl: string): string | null {
 /** Returns a message for the user, or null if the settings are fine. */
 export function validateSettings({ hotkey, appUrl, port }: Settings): string | null {
   const normalised = normaliseHotkey(hotkey);
-  if (!normalised) return "Use a modifier plus a letter or number (such as Ctrl+D), or an F key.";
+  if (!normalised)
+    return "Use a modifier plus a letter or number (such as Ctrl+Shift+F), or an F key.";
   // Ctrl+Alt+C is what the helper sends to the game, so it would trigger itself. Shift is released
   // before sending, so Ctrl+Alt+Shift+C would too.
   if (normalised === "alt+ctrl+c" || normalised === "alt+ctrl+shift+c") {
@@ -89,7 +93,8 @@ export function readSettings(json: string | null): Settings {
   keep("hotkey");
   keep("appUrl");
   keep("port");
-  if (saved.version !== VERSION && saved.hotkey === OLD_DEFAULT_HOTKEY) {
+  const version = typeof saved.version === "number" ? saved.version : 1;
+  if (version < VERSION && saved.hotkey === OLD_DEFAULT_HOTKEY_BY_VERSION.get(version)) {
     result.hotkey = DEFAULT_SETTINGS.hotkey;
   }
   return result;

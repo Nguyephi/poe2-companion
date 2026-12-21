@@ -15,6 +15,12 @@ function fakeShortcuts(refuse: string[] = []) {
 }
 
 describe("registerOnlyHotkey", () => {
+  it("registers the default F8", () => {
+    const shortcuts = fakeShortcuts();
+    expect(registerOnlyHotkey(shortcuts, "F8", () => undefined)).toBeNull();
+    expect([...shortcuts.registered]).toEqual(["F8"]);
+  });
+
   it("registers exactly one global hotkey, the configured one", () => {
     const shortcuts = fakeShortcuts();
     const capture = () => undefined;
