@@ -109,12 +109,17 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   }, [graph, setup, allocated, hoveredId]);
 
   // What clicking the hovered node would do to the numbers.
+  // The hovered node, or the selected one, so it works from the keyboard too.
+  const previewId = hoveredId ?? selectedId;
   const preview = useMemo(() => {
-    if (!previewAdd && !previewCut) return null;
-    const after = new Set([...allocated, ...(previewAdd ?? [])]);
-    for (const id of previewCut ?? []) after.delete(id);
+    if (!setup || previewId === null) return null;
+    const add = allocated.has(previewId) ? [] : (pathTo(graph, allocated, setup, previewId) ?? []);
+    const cut = allocated.has(previewId) ? release(graph, allocated, setup, previewId).removed : [];
+    if (add.length === 0 && cut.length === 0) return null;
+    const after = new Set([...allocated, ...add]);
+    for (const id of cut) after.delete(id);
     return compareTallies(tally(statsOf(byId, after)), rows);
-  }, [byId, allocated, previewAdd, previewCut, rows]);
+  }, [byId, graph, setup, allocated, previewId, rows]);
 
   /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
   const toggle = (id: number) => {

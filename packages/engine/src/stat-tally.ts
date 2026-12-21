@@ -29,15 +29,18 @@ export interface StatRow extends ParsedStat {
 export interface StatChange extends StatRow {
   /** How much each value changed against the other tally. */
   change: number[];
+  /** Whether the stat is new, gone, or only changed in amount. Rows with no value need this. */
+  status: "added" | "removed" | "changed";
 }
 
 const NUMBER = String.raw`\d+(?:\.\d+)?`;
 const RANGE = new RegExp(String.raw`^Adds (${NUMBER}) to (${NUMBER}) (.+)$`);
-// The value of a line is its first number, if that number leads the line, ends in a percent sign,
-// or carries a plus or minus sign. Any other number is part of the stat (a condition, a time).
-const VALUE = new RegExp(
-  String.raw`^(?:([+-]?)(${NUMBER})(%?)(?=\D|$)|([^\d]*?)([+-])(${NUMBER})(%?)(?=\D|$)|([^\d]*?)(${NUMBER})%)`,
-);
+const CANDIDATE = new RegExp(String.raw`([+-]?)(${NUMBER})(%?)`, "g");
+// Lines that set a figure instead of adding to one: summing two of them would be wrong.
+const FIXED = /\binstead of\b|^Defend with\b|\bmaximum of\b|\bis based on\b/;
+
+/** Rounds away binary noise, so sums do not depend on the order they are added in. */
+const fix = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** Reads a line; null if it is blank. */
 export function parseStatLine(line: string): ParsedStat | null {
@@ -52,55 +55,51 @@ export function parseStatLine(line: string): ParsedStat | null {
       kind: "flat",
     };
   }
+  if (FIXED.test(text)) return { key: text, values: [], kind: "other" };
 
-  const found = VALUE.exec(text);
-  if (!found) return { key: text, values: [], kind: "other" };
+  // The value is the first number that carries a percent sign or a plus or minus. Any other number
+  // (a time, a count of gems, "per 10 Strength") is part of the stat, and stays in the key.
+  for (const found of text.matchAll(CANDIDATE)) {
+    const [whole, rawSign = "", digits = "", percent = ""] = found;
+    const at = found.index ?? 0;
+    const before = text[at - 1];
+    const after = text[at + whole.length];
+    const sign =
+      rawSign && (before === undefined || before === " " || before === "(") ? rawSign : "";
+    const standalone =
+      (before === undefined || !/[\w.]/.test(before) || sign !== "") &&
+      !(after && /[\w.]/.test(after));
+    const lead =
+      sign === "" && rawSign !== "" ? text.slice(0, at + rawSign.length) : text.slice(0, at);
+    if (!standalone || (sign === "" && percent === "")) continue;
 
-  // Which alternative matched decides where the number sits.
-  let sign: string;
-  let digits: string;
-  let start: number;
-  let end: number;
-  if (found[2] !== undefined) {
-    sign = found[1] ?? "";
-    digits = found[2];
-    start = 0;
-    end = found[0].length;
-  } else if (found[6] !== undefined) {
-    sign = found[5] ?? "";
-    digits = found[6];
-    start = (found[4] ?? "").length;
-    end = found[0].length;
-  } else {
-    sign = "";
-    digits = found[9] ?? "";
-    start = (found[8] ?? "").length;
-    end = start + digits.length;
+    let value = Number(digits) * (sign === "-" ? -1 : 1);
+    let key = `${lead}${sign ? "+" : ""}#${percent}${text.slice(at + whole.length)}`;
+    let kind: StatKind = sign ? "flat" : "other";
+    if (key.includes("#% increased ")) kind = "increased";
+    else if (key.includes("#% reduced ")) {
+      key = key.replace("#% reduced ", "#% increased ");
+      kind = "increased";
+      value = -value;
+    } else if (key.includes("#% more ")) kind = "more";
+    else if (key.includes("#% less ")) {
+      key = key.replace("#% less ", "#% more ");
+      kind = "more";
+      value = -value;
+    }
+    return { key, values: [value], kind };
   }
-  const lead = text.slice(0, start);
-  const tail = text.slice(end);
-  const sentence = `${lead}${sign === "-" ? "+" : sign}#${found[2] !== undefined ? (found[3] ?? "") : found[6] !== undefined ? (found[7] ?? "") : ""}${tail}`;
-  let value = Number(digits) * (sign === "-" ? -1 : 1);
-
-  // "reduced" is "increased" and "less" is "more", with the value turned round.
-  let key = sentence;
-  let kind: StatKind = sign ? "flat" : "other";
-  if (/^#% increased /.test(key)) kind = "increased";
-  else if (/^#% reduced /.test(key)) {
-    key = key.replace("% reduced ", "% increased ");
-    kind = "increased";
-    value = -value;
-  } else if (/^#% more /.test(key)) kind = "more";
-  else if (/^#% less /.test(key)) {
-    key = key.replace("% less ", "% more ");
-    kind = "more";
-    value = -value;
-  } else if (/^\+# to /.test(key)) kind = "flat";
-  return { key, values: [value], kind };
+  return { key: text, values: [], kind: "other" };
 }
 
+/** The words before a condition: "Spell Damage while on Low Life" is about "Spell Damage". */
+const subject = (key: string) =>
+  key.split(/\s(?:while|when|if|per|against|with|for|during|after)\s/)[0] ?? key;
+
 const GROUPS: [StatGroup, RegExp][] = [
-  ["Minions", /\bminions?\b|\bcompanions?\b|\btotems?\b/i],
+  // What you do to enemies, even when it names a resistance or an enemy.
+  ["Offence", /penetrat|^enemies\b|\benemies you\b/i],
+  ["Minions", /\bminions?\b|\bcompanions?\b/i],
   ["Resistances", /resistance/i],
   ["Attributes", /\b(strength|dexterity|intelligence|attributes?)\b/i],
   [
@@ -109,11 +108,13 @@ const GROUPS: [StatGroup, RegExp][] = [
   ],
   [
     "Offence",
-    /\b(damage|attack|cast|speed|critical|accuracy|penetrat|area of effect|projectile|skill|spell|duration|magnitude|buildup|ignite|shock|freeze|poison|bleed)/i,
+    /\b(damage|attack|cast|speed|critical|accuracy|penetrat|area of effect|projectile|spell|duration|magnitude|buildup|ignite|shock|freeze|poison|bleed)|\bskills?\b(?! points)/i,
   ],
 ];
-export const groupOf = (key: string): StatGroup =>
-  GROUPS.find(([, pattern]) => pattern.test(key))?.[0] ?? "Other";
+export const groupOf = (key: string): StatGroup => {
+  const about = subject(key);
+  return GROUPS.find(([, pattern]) => pattern.test(about))?.[0] ?? "Other";
+};
 
 const GROUP_ORDER: StatGroup[] = [
   "Offence",
@@ -130,13 +131,14 @@ const shown = (n: number) => String(Math.round(n * 100) / 100);
 function render(key: string, values: readonly number[], count = 1): string {
   if (values.length === 0) return count > 1 ? `${key} (×${count})` : key;
   let k = key;
-  let list = [...values];
-  if (/^#% increased /.test(k) && (list[0] ?? 0) < 0) {
-    k = k.replace("% increased ", "% reduced ");
-    list = [-(list[0] ?? 0)];
-  } else if (/^#% more /.test(k) && (list[0] ?? 0) < 0) {
-    k = k.replace("% more ", "% less ");
-    list = [-(list[0] ?? 0)];
+  const first = values[0] ?? 0;
+  const list = [...values];
+  if (first < 0 && k.includes("#% increased ")) {
+    k = k.replace("#% increased ", "#% reduced ");
+    list[0] = -first;
+  } else if (first < 0 && k.includes("#% more ")) {
+    k = k.replace("#% more ", "#% less ");
+    list[0] = -first;
   }
   let at = 0;
   const out = k.replace(/\+?#/g, (token) => {
@@ -156,9 +158,11 @@ function rowOf(key: string, parsed: ParsedStat, values: number[], count: number)
   };
 }
 
+const plain = (key: string) => key.replace(/[+#%]/g, "").trim();
 const byGroupThenText = (a: StatRow, b: StatRow) =>
   GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
-  (a.text < b.text ? -1 : a.text > b.text ? 1 : 0);
+  plain(a.key).localeCompare(plain(b.key)) ||
+  a.key.localeCompare(b.key);
 
 /** The sum of all the lines, by stat. Rows that add up to nothing are left out. */
 export function tally(lines: Iterable<string>): StatRow[] {
@@ -167,10 +171,10 @@ export function tally(lines: Iterable<string>): StatRow[] {
     const parsed = parseStatLine(line);
     if (!parsed) continue;
     const row = sums.get(parsed.key);
-    if (!row) sums.set(parsed.key, { parsed, values: [...parsed.values], count: 1 });
+    if (!row) sums.set(parsed.key, { parsed, values: parsed.values.map(fix), count: 1 });
     else {
       row.count++;
-      row.values = row.values.map((n, at) => n + (parsed.values[at] ?? 0));
+      row.values = row.values.map((n, at) => fix(n + (parsed.values[at] ?? 0)));
     }
   }
   return [...sums.entries()]
@@ -194,12 +198,14 @@ export function compareTallies(
     if (!base) continue;
     const length = Math.max(a?.values.length ?? 0, b?.values.length ?? 0);
     const values = Array.from({ length }, (_, at) => a?.values[at] ?? 0);
-    const change = values.map((n, at) => n - (b?.values[at] ?? 0));
-    if (length === 0 ? (a?.text ?? "") === (b?.text ?? "") : change.every((n) => n === 0)) continue;
+    const change = values.map((n, at) => fix(n - (b?.values[at] ?? 0)));
+    if (length === 0 ? a?.text === b?.text : change.every((n) => n === 0)) continue;
+    const status = !b ? "added" : !a ? "removed" : "changed";
     changes.push({
       ...rowOf(key, base, values, 1),
       text: a ? a.text : render(key, values),
       change,
+      status,
     });
   }
   return changes.sort(byGroupThenText);

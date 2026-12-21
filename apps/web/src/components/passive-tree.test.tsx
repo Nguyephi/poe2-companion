@@ -308,7 +308,7 @@ describe("Passive tree viewer", () => {
         show();
         await search();
         expect(panel()).toHaveTextContent(/gear, level and skills are not included/i);
-        expect(panel()).toHaveTextContent("Nothing allocated yet.");
+        expect(panel()).toHaveTextContent("No stats from the allocated nodes.");
       });
 
       it("adds up the character's nodes, and shows what the plan changed", async () => {
@@ -339,6 +339,15 @@ describe("Passive tree viewer", () => {
 
         fireEvent.change(filter, { target: { value: "increased" } });
         expect(panel()).not.toHaveTextContent("No stats match.");
+      });
+
+      it("shows the preview for a selected node too, and drops it when nothing is chosen", async () => {
+        storeSampleCharacter();
+        show();
+        await pickZealot();
+        const list = within(panel()).getByRole("list", { name: "If you click this node" });
+        expect(list).toHaveTextContent(/\(\+\d|\(gained\)/);
+        expect(list).not.toHaveTextContent("()");
       });
 
       it("tells what the hovered node would change", async () => {

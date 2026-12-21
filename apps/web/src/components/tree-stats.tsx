@@ -4,8 +4,16 @@ import { useId, useState } from "react";
 import type { StatChange, StatGroup, StatRow } from "@poe2/engine";
 import { Panel } from "./panel";
 
-const sign = (n: number) => `${n < 0 ? "−" : "+"}${Math.round(Math.abs(n) * 100) / 100}`;
-const change = (row: StatChange) => row.change.map(sign).join(", ");
+const sign = (n: number) => `${n < 0 ? "-" : "+"}${Math.round(Math.abs(n) * 100) / 100}`;
+/** How a row changed: by how much, or for a stat with no number, whether it came or went. */
+const change = (row: StatChange) =>
+  row.change.length > 0
+    ? row.change.map(sign).join(", ")
+    : row.status === "added"
+      ? "gained"
+      : row.status === "removed"
+        ? "lost"
+        : "count changed";
 
 /** Every word must be in the text, as in the node search. */
 const matches = (text: string, query: string) => {
@@ -34,14 +42,17 @@ export function TreeStats(props: {
   preview: readonly StatChange[] | null;
 }) {
   const filterId = useId();
+  const headingId = useId();
   const [query, setQuery] = useState("");
   const shown = props.rows.filter((row) => matches(row.text, query));
   const groups = [...new Set(shown.map((row) => row.group))] as StatGroup[];
 
   return (
-    <section aria-label="Stats from the tree">
+    <section aria-labelledby={headingId}>
       <Panel>
-        <h2 className="text-xl font-semibold text-gold">Stats from the tree</h2>
+        <h2 id={headingId} className="text-xl font-semibold text-gold">
+          Stats from the tree
+        </h2>
         <p className="mb-2 text-sm text-muted">
           Added up from the allocated nodes. Gear, level and skills are not included.
         </p>
@@ -74,11 +85,16 @@ export function TreeStats(props: {
         />
 
         {props.rows.length === 0 ? (
-          <p className="text-muted">Nothing allocated yet.</p>
+          <p className="text-muted">No stats from the allocated nodes.</p>
         ) : shown.length === 0 ? (
           <p className="text-muted">No stats match.</p>
         ) : (
-          <div className="flex max-h-96 flex-col gap-3 overflow-y-auto">
+          <div
+            tabIndex={0}
+            role="group"
+            aria-label="Stat totals"
+            className="flex max-h-96 flex-col gap-3 overflow-y-auto"
+          >
             {groups.map((group) => (
               <div key={group}>
                 <h3 className="font-semibold">{group}</h3>

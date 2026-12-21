@@ -61,6 +61,51 @@ describe("parseStatLine", () => {
   });
 });
 
+describe("what is not a value", () => {
+  it("does not take a time or a count at the start of a line for the value", () => {
+    const line =
+      "4 seconds after being Damaged by an Enemy Hit, take Damage equal to 30% of that Hit's Damage";
+    expect(parseStatLine(line)).toMatchObject({ values: [30] });
+    expect(parseStatLine(line)?.key).toContain("4 seconds");
+    expect(
+      parseStatLine("100 Passive Skill Points become Weapon Set Skill Points")?.values,
+    ).toEqual([]);
+  });
+
+  it("keeps a line that sets a figure whole, so two of them never read as a sum", () => {
+    expect(text(tally(["Defend with 200% of Armour", "Defend with 200% of Armour"]))).toEqual([
+      "Defend with 200% of Armour (×2)",
+    ]);
+  });
+
+  it("nets reduced against increased wherever the number sits", () => {
+    expect(
+      text(tally(["Minions deal 20% increased Damage", "Minions deal 10% reduced Damage"])),
+    ).toEqual(["Minions deal 10% increased Damage"]);
+    expect(text(tally(["Minions deal 5% reduced Damage"]))).toEqual([
+      "Minions deal 5% reduced Damage",
+    ]);
+  });
+});
+
+describe("groups, from what a line is about", () => {
+  const table: [string, string][] = [
+    ["25% increased Attack Damage while on Low Life", "Offence"],
+    ["20% increased Cast Speed when on Low Life", "Offence"],
+    ["2% increased Spell Damage per 10 Strength", "Offence"],
+    ["4% increased Attack Speed while you have a Totem", "Offence"],
+    ["Damage Penetrates 10% Fire Resistance", "Offence"],
+    ["Enemies you Curse have -3% to Chaos Resistance", "Offence"],
+    ["100 Passive Skill Points become Weapon Set Skill Points", "Other"],
+    ["Minions deal 10% increased Damage", "Minions"],
+    ["+10% to Cold Resistance", "Resistances"],
+    ["10% increased maximum Life", "Life, mana and defences"],
+  ];
+  it.each(table)("%s is %s", (line, group) => {
+    expect(tally([line])[0]?.group).toBe(group);
+  });
+});
+
 describe("tally", () => {
   it("adds the same stat from different nodes", () => {
     const rows = tally(["15% increased Strength", "10% increased Strength", "+8 to Dexterity"]);
@@ -147,5 +192,40 @@ describe("compareTallies", () => {
       expect.objectContaining({ key: "+# to Dexterity", values: [0], change: [-8] }),
     ]);
     expect(rows[0]?.text).toBe("+0 to Dexterity");
+  });
+
+  it("says whether a stat with no value was gained, lost, or only counted differently", () => {
+    const gained = compareTallies(tally(["Cannot be Frozen"]), tally([]));
+    const lost = compareTallies(tally([]), tally(["Cannot be Frozen"]));
+    const fewer = compareTallies(
+      tally(["Cannot be Frozen"]),
+      tally(["Cannot be Frozen", "Cannot be Frozen"]),
+    );
+    expect(gained.map((row) => row.status)).toEqual(["added"]);
+    expect(lost.map((row) => row.status)).toEqual(["removed"]);
+    expect(fewer.map((row) => row.status)).toEqual(["changed"]);
+    expect(compareTallies(tally(["+8 to Dexterity"]), tally(["+3 to Dexterity"]))[0]?.status).toBe(
+      "changed",
+    );
+  });
+
+  it("gives the same sums and no changes whatever order decimals are added in", () => {
+    const lines = ["0.1% increased A", "0.2% increased A", "0.5% increased A"];
+    expect(tally(lines)).toEqual(tally([...lines].reverse()));
+    expect(compareTallies(tally(lines), tally([...lines].reverse()))).toEqual([]);
+    expect(tally(["0.1% increased A", "0.2% increased A", "0.3% reduced A"])).toEqual([]);
+  });
+
+  it("shows a range that changed, and one that went", () => {
+    const one = tally(["Adds 1 to 7 Lightning damage to Attacks"]);
+    const two = tally([
+      "Adds 1 to 7 Lightning damage to Attacks",
+      "Adds 2 to 3 Lightning damage to Attacks",
+    ]);
+    expect(compareTallies(two, one)[0]?.change).toEqual([2, 3]);
+    expect(compareTallies(tally([]), one)[0]).toMatchObject({
+      status: "removed",
+      change: [-1, -7],
+    });
   });
 });
