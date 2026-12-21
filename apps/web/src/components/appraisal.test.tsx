@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LootPage from "@/app/loot/page";
 import { FakeSocket, open, sendItem } from "@/test/fake-helper";
+import { POST } from "@/app/api/weapon-stats/route";
+import { forgetWeaponLines } from "@/lib/use-weapon-lines";
 import { fixture, storeSampleCharacter } from "@/test/pob";
 import { CharacterProvider } from "./character-provider";
 import { HelperProvider } from "./helper-provider";
@@ -18,12 +20,20 @@ Item Level: 30
 +14(13-16) to Dexterity`;
 
 beforeEach(() => {
+  forgetWeaponLines();
   localStorage.clear();
   sessionStorage.clear();
   FakeSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeSocket);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+/** The weapon-lines route, called in place of the network. */
+const stubRoute = () =>
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    POST(new Request(`http://localhost${url}`, init)),
+  );
+const dagger = fixture("rare-dagger-victory-impaler-ctrl-alt-c");
 
 function capture(text: string) {
   render(
@@ -144,7 +154,7 @@ describe("Loot appraisal against equipped gear", () => {
     capture(ring);
 
     expect(screen.getByText(/green means that\s+stat is better/)).toBeInTheDocument();
-    expect(screen.getByText(/does not\s+cover weapon damage/)).toBeInTheDocument();
+    expect(screen.getByText(/weapon lines come from the game's base data/)).toBeInTheDocument();
   });
 
   it("says an unidentified item's modifiers are not known yet", () => {
@@ -174,5 +184,95 @@ describe("Loot appraisal against equipped gear", () => {
     compare();
     expect(screen.getByText("Equipped: Charm 1")).toBeInTheDocument();
     expect(screen.queryByText("Equipped: Charm 2")).not.toBeInTheDocument();
+  });
+
+  describe("weapon lines on equipped weapons", () => {
+    const slower = dagger.replace("Attacks per Second: 1.84", "Attacks per Second: 1.50");
+
+    it("fills in the numbers a PoB code lacks, read against the new weapon", async () => {
+      stubRoute();
+      storeSampleCharacter();
+      capture(
+        slower.replace(
+          "23(20-24)% increased Physical Damage",
+          "24(20-24)% increased Physical Damage",
+        ),
+      );
+
+      compare();
+
+      const victory = within(panel("Weapon 2"));
+      expect(await victory.findByText("Attacks per Second:")).toBeInTheDocument();
+      expect(victory.getByText("Physical Damage:")).toBeInTheDocument();
+      const speed = victory.getByText("1.84");
+      expect(speed).toHaveClass("text-better");
+      expect(speed.parentElement).toHaveTextContent("▲ +0.34");
+      expect(within(panel("Weapon 1")).getByText("1.80")).toBeInTheDocument();
+    });
+
+    it("shows the equipped weapons without the lines when the route fails", async () => {
+      vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+      storeSampleCharacter();
+      capture(
+        slower.replace(
+          "23(20-24)% increased Physical Damage",
+          "24(20-24)% increased Physical Damage",
+        ),
+      );
+
+      compare();
+
+      expect(await screen.findByText("Equipped: Weapon 2")).toBeInTheDocument();
+      expect(within(panel("Weapon 2")).queryByText("Attacks per Second:")).not.toBeInTheDocument();
+    });
+
+    it("keeps the equipped weapons and drops the lines for a reply that is not what was asked", async () => {
+      vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ properties: "nope" })));
+      storeSampleCharacter();
+      capture(
+        slower.replace(
+          "23(20-24)% increased Physical Damage",
+          "21(20-24)% increased Physical Damage",
+        ),
+      );
+
+      compare();
+
+      expect(await screen.findByText("Equipped: Weapon 2")).toBeInTheDocument();
+      expect(within(panel("Weapon 2")).queryByText("Attacks per Second:")).not.toBeInTheDocument();
+    });
+
+    it("tries again after a failed answer, and asks once for a known one", async () => {
+      const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockImplementation((url: string, init: RequestInit) =>
+          POST(new Request(`http://localhost${url}`, init)),
+        );
+      vi.stubGlobal("fetch", fetcher);
+      storeSampleCharacter();
+      capture(
+        slower.replace(
+          "23(20-24)% increased Physical Damage",
+          "20(20-24)% increased Physical Damage",
+        ),
+      );
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+
+      compare();
+      // Both equipped weapons were asked about once: the first answer failed, the second is kept.
+      expect(await within(panel("Weapon 2")).findByText("Attacks per Second:")).toBeInTheDocument();
+    });
+
+    it("does not call the route for an item that is not a weapon", () => {
+      const fetcher = vi.fn();
+      vi.stubGlobal("fetch", fetcher);
+      storeSampleCharacter();
+      capture(ring);
+
+      compare();
+
+      expect(fetcher).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { parseItem, readPobBuild, type ParsedItem } from "@poe2/items";
 import { describe, expect, it } from "vitest";
 import { fixture, SAMPLE_XML } from "@/test/pob";
-import { annotate, isSameItem, slotsFor, statKey } from "./compare";
+import { annotate, fitsSlot, isSameItem, slotsFor, statKey } from "./compare";
 
 const helmet = fixture("rare-helmet-pain-veil-ctrl-alt-c");
 const carrion = parseItem(fixture("rare-dagger-carrion-stinger-ctrl-alt-c"));
@@ -38,6 +38,7 @@ describe("slotsFor: item class to equipped slots", () => {
     ["Two Hand Maces", ["Weapon 1"]],
     ["Two Hand Swords", ["Weapon 1"]],
     ["Two Hand Axes", ["Weapon 1"]],
+    ["Talismans", ["Weapon 1"]],
     ["Shields", ["Weapon 2"]],
     ["Bucklers", ["Weapon 2"]],
     ["Foci", ["Weapon 2"]],
@@ -245,5 +246,91 @@ describe("annotate: one item's lines against the other's, from its own side", ()
 
     expect([...annotate(equipped("Helmet"), hidden).marks.keys()]).toEqual(["Armour"]);
     expect([...annotate(hidden, equipped("Helmet")).marks.keys()]).toEqual(["Armour"]);
+  });
+});
+
+describe("fitsSlot: an equipped item's class against the item being compared", () => {
+  it("does not compare a wand with a focus in the second weapon slot", () => {
+    expect(fitsSlot("Wands", "Weapon 2", "Foci")).toBe(false);
+    expect(fitsSlot("Foci", "Weapon 2", "Wands")).toBe(false);
+  });
+
+  it("compares a one-handed weapon with another one-handed weapon in either slot", () => {
+    expect(fitsSlot("Daggers", "Weapon 1", "Wands")).toBe(true);
+    expect(fitsSlot("Daggers", "Weapon 2", "Claws")).toBe(true);
+  });
+
+  it("compares a two-handed weapon with whatever is in Weapon 1, and a focus with a shield", () => {
+    expect(fitsSlot("Bows", "Weapon 1", "Daggers")).toBe(true);
+    expect(fitsSlot("Foci", "Weapon 2", "Shields")).toBe(true);
+  });
+
+  it("does not hide anything when the equipped class is unknown, or outside the weapon slots", () => {
+    expect(fitsSlot("Daggers", "Weapon 2", null)).toBe(true);
+    expect(fitsSlot("Daggers", "Weapon 2", "Not A Class")).toBe(true);
+    expect(fitsSlot("Rings", "Ring 1", "Rings")).toBe(true);
+    expect(fitsSlot("Helmets", "Helmet", "Helmets")).toBe(true);
+  });
+});
+
+describe("annotate: weapon lines", () => {
+  const withLines = (item: ParsedItem, lines: Record<string, string>): ParsedItem => ({
+    ...item,
+    properties: [
+      ...item.properties.filter((p) => !(p.name in lines)),
+      ...Object.entries(lines).map(([name, value]) => ({ name, value, augmented: false })),
+    ],
+  });
+  const weapon = (physical: string, crit: string, speed: string) =>
+    withLines(victory, {
+      "Physical Damage": physical,
+      "Critical Hit Chance": crit,
+      "Attacks per Second": speed,
+    });
+
+  it("reads the game's text against a PoB item with the same lines, and agrees from both sides", () => {
+    const mine = weapon("12-30", "14.00%", "1.84");
+    const theirs = weapon("10-26", "14.00%", "1.60");
+
+    expect(annotate(mine, theirs).marks.get("Physical Damage")).toEqual({
+      tone: "better",
+      deltas: [3],
+    });
+    expect(annotate(theirs, mine).marks.get("Physical Damage")).toEqual({
+      tone: "worse",
+      deltas: [-3],
+    });
+    expect(annotate(mine, theirs).marks.get("Attacks per Second")).toEqual({
+      tone: "better",
+      deltas: [0.24],
+    });
+  });
+
+  it("leaves a line that is the same on both items unmarked", () => {
+    const marks = annotate(
+      weapon("10-26", "14.00%", "1.84"),
+      weapon("10-26", "14.00%", "1.84"),
+    ).marks;
+
+    expect(marks.has("Physical Damage")).toBe(false);
+    expect(marks.has("Critical Hit Chance")).toBe(false);
+  });
+
+  it("compares elemental damage by the average of all its ranges", () => {
+    const high = withLines(victory, { "Elemental Damage": "5-6 (cold), 2-23 (lightning)" });
+    const low = withLines(victory, { "Elemental Damage": "12-21 (fire), 1-3 (cold)" });
+
+    // 5.5 + 12.5 = 18 against 16.5 + 2 = 18.5
+    expect(annotate(high, low).marks.get("Elemental Damage")).toEqual({
+      tone: "worse",
+      deltas: [-0.5],
+    });
+  });
+
+  it("marks nothing when only one item has the line", () => {
+    const bare = { ...victory, properties: [] };
+    expect(annotate(weapon("10-26", "14.00%", "1.84"), bare).marks.has("Physical Damage")).toBe(
+      false,
+    );
   });
 });

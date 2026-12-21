@@ -11,6 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@poe2/data": "workspace:*",
+    "@poe2/engine": "workspace:*",
     "@poe2/items": "workspace:*",
     "next": "16.5.3",
     "react": "19.3.1",

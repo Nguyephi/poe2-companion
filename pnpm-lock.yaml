@@ -45,6 +45,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@poe2/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@poe2/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@poe2/items':
         specifier: workspace:*
         version: link:../../packages/items
