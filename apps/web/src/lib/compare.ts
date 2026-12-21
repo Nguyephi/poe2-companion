@@ -36,6 +36,7 @@ const SLOTS = new Map<string, string[]>([
   ["Two Hand Swords", TWO_HANDED],
   ["Two Hand Axes", TWO_HANDED],
   ["Two Hand Maces", TWO_HANDED],
+  ["Talismans", TWO_HANDED],
   ["Shields", OFF_HAND],
   ["Bucklers", OFF_HAND],
   ["Foci", OFF_HAND],
@@ -47,6 +48,21 @@ const SLOTS = new Map<string, string[]>([
 ]);
 
 export const slotsFor = (itemClass: string | null): string[] => SLOTS.get(itemClass ?? "") ?? [];
+
+/**
+ * Whether an equipped item of class `worn` (from the base data) is the kind of item to compare with
+ * a `captured` one in `slot`. It stops a wand being read against a focus in Weapon 2. An unknown
+ * class, or a slot that is not a weapon slot, never hides anything.
+ */
+export function fitsSlot(captured: string | null, slot: string, worn: string | null): boolean {
+  const theirs = slotsFor(worn);
+  if (theirs.length === 0 || !slot.startsWith("Weapon")) return true;
+  if (!theirs.includes(slot)) return false;
+  const mine = slotsFor(captured);
+  if (mine.length === 2) return theirs.length === 2; // a one-handed weapon with another
+  if (mine.join() === "Weapon 2") return theirs.join() === "Weapon 2"; // an off-hand with an off-hand
+  return true; // a two-handed weapon with whatever is in Weapon 1
+}
 
 /**
  * Every modifier line. "Bonded:" rune lines are left out: PoB lists them, and the game's copy of
@@ -108,6 +124,28 @@ function stats(item: ParsedItem): Map<string, Stat> {
 
 const DEFENCES = ["Armour", "Evasion Rating", "Energy Shield"];
 
+/**
+ * The weapon lines the game shows, as numbers to compare. A damage line is the average of all its
+ * ranges ("5-6 (cold), 2-23 (lightning)" is 18); the others are one number.
+ */
+const WEAPON_LINES = [
+  "Physical Damage",
+  "Elemental Damage",
+  "Chaos Damage",
+  "Critical Hit Chance",
+  "Attacks per Second",
+];
+
+function weaponNumber(name: string, value: string): number | undefined {
+  if (name.endsWith("Damage")) {
+    const ranges = [...value.matchAll(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/g)];
+    if (ranges.length === 0) return undefined;
+    return ranges.reduce((sum, [, low, high]) => sum + (Number(low) + Number(high)) / 2, 0);
+  }
+  const number = Number.parseFloat(value.replace(/,/g, ""));
+  return Number.isFinite(number) ? number : undefined;
+}
+
 export type Tone = "better" | "worse" | "neutral";
 
 export interface Mark {
@@ -158,6 +196,15 @@ export function annotate(item: ParsedItem, other: ParsedItem): Annotation {
     );
     if (mine === undefined || theirs === undefined) continue;
     const found = mark([round(Number(mine) - Number(theirs))], 1);
+    if (found) marks.set(name, found);
+  }
+  for (const name of WEAPON_LINES) {
+    const [mine, theirs] = [item, other].map((each) => {
+      const value = each.properties.find((property) => property.name === name)?.value;
+      return value === undefined ? undefined : weaponNumber(name, value);
+    });
+    if (mine === undefined || theirs === undefined) continue;
+    const found = mark([round(mine - theirs)], 1);
     if (found) marks.set(name, found);
   }
   // An unidentified item's modifiers are hidden, not absent, so there is nothing to read against.
