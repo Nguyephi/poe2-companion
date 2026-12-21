@@ -17,6 +17,10 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [ ] Typed loaders (`loadTree(patch)`, `loadMods(patch)` …) and generated types `[feat/data-loaders]`
 - [ ] `pnpm data:update <patch>` script and docs in CLAUDE.md `[feat/data-update-script]`
 
+- [ ] Mod data (RePoE `mods`) in `packages/data`, so local lines can be told from global ones (needed for weapon stats) `[feat/data-mods]`
+- [ ] Weapon stats: `weaponStats(item, base)` in `packages/engine`, golden test against the in-game Victory Impaler and Carrion Stinger copies; the user merges `[feat/weapon-stats]`
+- [ ] Equipped items get their class from base data; weapon lines (physical, elemental, crit, attacks per second) in the comparison; Talismans slot `[feat/compare-weapon-stats]`
+
 ## M3a. Item text parser (parallel with M1)
 - [x] Collect user item samples as fixtures in `packages/items/fixtures/` `[test/item-fixtures]`
 - [x] Parse Ctrl+C text: class, rarity, name, base, properties, requirements, sockets, ilvl, runes, implicits, explicits, corrupted `[feat/item-parser]` (not yet verified against a real Ctrl+C sample)
