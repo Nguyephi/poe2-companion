@@ -55,7 +55,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Whether a held hotkey types its letter into the game after the copy, for the same reason.
 
 ## Next, in order
-1. Equipped Gear panel (`/character`). PoB2 sync is built (PR `feat/pob2-sync`): the helper watches PoB2's Builds folder (read-only, newest `.xml`) and sends it over the socket; Home shows "Synced from PoB2". Weapon stats are done (PRs #23-#27). Unconfirmed formula guesses remain: quality, % increased crit, converted base with local % physical.
+1. PoB2 sync and the Equipped Gear page (`/character`, PR `feat/equipped-gear-page`, stacked on `feat/pob2-sync`). PoB2 sync is built (PR `feat/pob2-sync`): the helper watches PoB2's Builds folder (read-only, newest `.xml`) and sends it over the socket; Home shows "Synced from PoB2". Weapon stats are done (PRs #23-#27). Unconfirmed formula guesses remain: quality, % increased crit, converted base with local % physical.
 2. Passive tree planner (long term): tree data, viewer, engine core, then "describe what you want" suggestions.
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Rest of the data pipeline (M1): mods (needed to tell local from global lines), stat translations, passive tree, tiers. Base items are done.
