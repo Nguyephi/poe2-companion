@@ -9,7 +9,7 @@ import {
   type Setup,
 } from "./tree-allocation";
 
-const STORAGE_KEY = "poe2-tree-plan";
+const storageKey = (planKey: string) => `poe2-tree-plan:${planKey}`;
 /** How many steps can be undone. */
 const MAX_UNDO = 100;
 
@@ -21,15 +21,19 @@ interface Input {
   setup: Setup | null;
   /** The character's nodes: the plan starts as these. */
   base: readonly number[];
-  /** Names what the plan belongs to; a new one starts the plan again from `base`. */
+  /** Names the plan: each has its own saved nodes, and starts from `base`. */
   planKey: string;
+  /** The most points `allocate` may bring the plan to. */
+  limit?: { main: number; ascendancy: number };
+  /** Keeps plans and their undo steps while the component using them is away. */
+  memory?: Map<string, PlanState>;
 }
 
-interface State {
+/** A plan as held: nodes of an ascendancy that is not chosen are kept, and only hidden. */
+export interface PlanState {
   key: string;
   allocated: Set<number>;
   undo: Set<number>[];
-  restarted: boolean;
 }
 
 function baseSet(graph: Graph, setup: Setup | null, base: readonly number[]): Set<number> {
@@ -37,7 +41,7 @@ function baseSet(graph: Graph, setup: Setup | null, base: readonly number[]): Se
 }
 
 /** Keeps what the rules allow: allowed nodes joined to a root, plus the character's own. */
-function sanitize(
+export function sanitize(
   graph: Graph,
   setup: Setup | null,
   nodes: ReadonlySet<number>,
@@ -52,60 +56,50 @@ function sanitize(
   return new Set([...allowed].filter((id) => joined.has(id) || base.has(id)));
 }
 
-/** The saved plan if it is for this key, else the character's nodes. */
-function start(input: Input): State {
-  const { graph, setup, planKey } = input;
+/** The saved plan for this key, else the starting nodes. */
+function start(input: Input, planKey = input.planKey): PlanState {
+  const { graph, setup } = input;
+  const held = input.memory?.get(planKey);
+  if (held) return held;
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as {
-      key?: unknown;
+    const stored = JSON.parse(localStorage.getItem(storageKey(planKey)) ?? "null") as {
       nodes?: unknown;
     } | null;
-    if (stored && typeof stored.key === "string" && Array.isArray(stored.nodes)) {
-      if (stored.key !== planKey) {
-        return {
-          key: planKey,
-          allocated: baseSet(graph, setup, input.base),
-          undo: [],
-          // Only a restart when there is something to plan on: with no class nothing is lost.
-          restarted: setup !== null,
-        };
-      }
+    if (stored && Array.isArray(stored.nodes)) {
       const nodes = stored.nodes.filter(
         (id): id is number => Number.isInteger(id) && graph.has(id as number),
       );
-      return {
-        key: planKey,
-        allocated: sanitize(
-          graph,
-          setup,
-          new Set([...nodes, ...(setup?.roots ?? [])]),
-          baseSet(graph, setup, input.base),
-        ),
-        undo: [],
-        restarted: false,
-      };
+      return { key: planKey, allocated: new Set(nodes), undo: [] };
     }
   } catch {
-    // Storage is blocked or holds something else: start from the character.
+    // Storage is blocked or holds something else: start from the beginning.
   }
-  return { key: planKey, allocated: baseSet(graph, setup, input.base), undo: [], restarted: false };
+  return { key: planKey, allocated: baseSet(graph, setup, input.base), undo: [] };
+}
+
+function save(planKey: string, nodes: ReadonlySet<number>): void {
+  try {
+    localStorage.setItem(storageKey(planKey), JSON.stringify({ nodes: [...nodes] }));
+  } catch {
+    // Storage is blocked or full: the plan lasts until a reload.
+  }
 }
 
 /**
- * The plan on the tree: the character's nodes plus what the user has allocated or removed, with
+ * The plan on the tree: the starting nodes plus what the user has allocated or removed, with
  * undo. Kept apart from the character, so syncing PoB2 never overwrites it, and saved in this
- * browser. A different `planKey` (another character or class) starts the plan again.
+ * browser under its `planKey`.
  */
 export function useTreePlan(input: Input) {
   const { graph, setup, planKey } = input;
   const [state, setState] = useState(() => start(input));
   let current = state;
   if (state.key !== planKey) {
-    // Another character: restart now, in this render, so nothing draws the old plan.
+    // Another plan: load it now, in this render, so nothing draws the old one.
     current = start(input);
     setState(current);
   }
-  const { undo, restarted } = current;
+  const { undo } = current;
   const characterNodes = input.base;
   const base = useMemo(() => baseSet(graph, setup, characterNodes), [graph, setup, characterNodes]);
   // Read through the rules, so choosing another ascendancy drops only that ascendancy's nodes.
@@ -114,14 +108,11 @@ export function useTreePlan(input: Input) {
     [graph, setup, current.allocated, base],
   );
 
+  const { memory } = input;
   useEffect(() => {
-    if (!setup) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ key: planKey, nodes: [...allocated] }));
-    } catch {
-      // Storage is blocked or full: the plan lasts until a reload.
-    }
-  }, [allocated, planKey, setup]);
+    memory?.set(current.key, current);
+    if (setup) save(current.key, current.allocated);
+  }, [memory, current, setup]);
 
   const added = useMemo(
     () => new Set([...allocated].filter((id) => !base.has(id))),
@@ -136,13 +127,31 @@ export function useTreePlan(input: Input) {
     [graph, allocated, setup],
   );
 
+  /** Nodes of ascendancies other than the chosen one: not shown, and not lost. */
+  const hidden = [...current.allocated].filter((id) => {
+    const ascendancy = graph.get(id)?.ascendancy;
+    return ascendancy && ascendancy !== setup?.ascendancy;
+  });
   const change = (next: Set<number>) =>
     setState({
       ...current,
-      allocated: next,
-      undo: [...undo.slice(-(MAX_UNDO - 1)), allocated],
-      restarted: false,
+      allocated: new Set([...next, ...hidden]),
+      undo: [...undo.slice(-(MAX_UNDO - 1)), current.allocated],
     });
+
+  /** Why allocating `path` would go over the limit; null if it would not. */
+  const refusal = (path: readonly number[]): string | null => {
+    if (!setup) return null;
+    const cost = pointsUsed(graph, new Set([...allocated, ...path]), setup);
+    for (const kind of ["main", "ascendancy"] as const) {
+      const most = input.limit?.[kind];
+      if (most === undefined || cost[kind] <= most || cost[kind] <= points[kind]) continue;
+      const name = kind === "main" ? "points" : "ascendancy points";
+      const left = Math.max(0, most - points[kind]);
+      return `That needs ${cost[kind] - points[kind]} ${name}, and you have ${left} ${name} left.`;
+    }
+    return null;
+  };
 
   return {
     allocated,
@@ -150,7 +159,6 @@ export function useTreePlan(input: Input) {
     removed,
     points,
     canUndo: undo.length > 0,
-    restarted,
     /** Allocates the path to a node. */
     allocate(id: number): AllocateResult {
       if (!setup) return { ok: false, reason: "Choose a class to plan for first." };
@@ -159,12 +167,27 @@ export function useTreePlan(input: Input) {
       const path = pathTo(graph, allocated, setup, id);
       if (path === null)
         return { ok: false, reason: "Nothing you have allocated leads to this node." };
+      const over = refusal(path);
+      if (over) return { ok: false, reason: over };
       if (path.length > 0) change(new Set([...allocated, ...path]));
       return { ok: true, added: path };
     },
     /** Puts a whole allocation in place of the plan, as one step that undo takes back. */
     replace(ids: readonly number[]) {
       change(new Set([...ids, ...(setup?.roots ?? [])]));
+    },
+    refusal,
+    /** Puts nodes into a plan that may not be the open one, keeping a step to undo it. */
+    replaceFor(key: string, ids: readonly number[]) {
+      if (key === current.key) return change(new Set(ids));
+      const target = start(input, key);
+      const next = {
+        key,
+        allocated: new Set(ids),
+        undo: [...target.undo.slice(-(MAX_UNDO - 1)), target.allocated],
+      };
+      input.memory?.set(key, next);
+      save(key, next.allocated);
     },
     /** Removes a node and whatever it cuts off. */
     release(id: number): { removed: number[] } {
@@ -179,7 +202,11 @@ export function useTreePlan(input: Input) {
     },
     /** Back to the character's own nodes (undoable). */
     reset() {
-      change(base);
+      setState({
+        ...current,
+        allocated: new Set(base),
+        undo: [...undo.slice(-(MAX_UNDO - 1)), current.allocated],
+      });
     },
   };
 }

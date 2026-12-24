@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildIndex } from "@/lib/tree-index";
 import { SIZE, paintTree, type PaintNode } from "@/lib/tree-paint";
 import {
   centerOn,
   fitTo,
   panBy,
+  toScreen,
   toWorld,
   zoomAt,
   type Bounds,
@@ -32,6 +33,10 @@ interface Props {
   focus: { id: number; seq: number } | null;
   /** Where to look first, such as the character's class start; the whole tree if null. */
   start: Point | null;
+  /** Shown beside the pointer while it is over a node. */
+  tooltip?: React.ReactNode;
+  /** Controls that sit in the middle of the tree, with their bottom edge at this world height. */
+  centre?: { y: number; content: React.ReactNode };
   onHover(id: number | null): void;
   onSelect(id: number | null): void;
 }
@@ -43,7 +48,8 @@ const DRAG_SLOP = 4;
 /** How close the pointer must be to a node, in pixels. */
 const HIT_PX = 14;
 const FOCUS_SCALE = 0.35;
-const START_SCALE = 0.12;
+/** Close enough that the controls in the middle fit between the ascendancy and the class starts. */
+const START_SCALE = 0.2;
 
 /** The tree as one canvas: pan by dragging, zoom with the wheel, the buttons or + and -. */
 export function TreeCanvas(props: Props) {
@@ -55,6 +61,11 @@ export function TreeCanvas(props: Props) {
   const ratio = useRef(1);
   const latest = useRef(props);
   const paint = useRef<() => void>(() => undefined);
+  const overlay = useRef<HTMLDivElement>(null);
+  /** The view is set once; choosing another ascendancy must not move the map. */
+  const placed = useRef(false);
+  /** Where the pointer is over a node, with the map's size then, to keep the box on the map. */
+  const [tip, setTip] = useState<(Point & Size) | null>(null);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const index = useMemo(
     () => buildIndex(nodes.map((node) => ({ ...node, reach: SIZE[node.kind] }))),
@@ -74,10 +85,18 @@ export function TreeCanvas(props: Props) {
     if (!element) return;
     let frame = 0;
     let scheduled = false;
-    let first = true;
+
+    const placeCentre = () => {
+      const box = overlay.current;
+      if (!box) return;
+      const at = toScreen(view.current, { x: 0, y: latest.current.centre?.y ?? 0 });
+      // It moves with the tree and may leave the map: held at the edge it would cover nodes.
+      box.style.transform = `translate(${at.x}px, ${at.y - 12}px) translate(-50%, -100%)`;
+    };
 
     const draw = () => {
       scheduled = false;
+      placeCentre();
       const context = element.getContext("2d");
       if (!context) return;
       const { allocated, matches, selectedId, hoveredId } = latest.current;
@@ -113,8 +132,8 @@ export function TreeCanvas(props: Props) {
       ratio.current = dpr;
       element.width = Math.round(width * dpr);
       element.height = Math.round(height * dpr);
-      if (first) {
-        first = false;
+      if (!placed.current) {
+        placed.current = true;
         const { start } = latest.current;
         view.current = start
           ? centerOn(view.current, start, size.current, START_SCALE)
@@ -132,6 +151,8 @@ export function TreeCanvas(props: Props) {
       const rect = element.getBoundingClientRect();
       const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       view.current = zoomAt(view.current, point, Math.exp(-event.deltaY * 0.0015));
+      setTip(null);
+      latest.current.onHover(null);
       paint.current();
     };
     element.addEventListener("wheel", wheel, { passive: false });
@@ -145,9 +166,12 @@ export function TreeCanvas(props: Props) {
   }, [nodes, byId, bounds]);
 
   const { focus } = props;
+  /** A pick is answered once: a new layout must not take the map back to it. */
+  const focused = useRef(0);
   useEffect(() => {
     const node = focus && byId.get(focus.id);
-    if (!node) return;
+    if (!node || focused.current === focus.seq) return;
+    focused.current = focus.seq;
     view.current = centerOn(
       view.current,
       node,
@@ -167,7 +191,13 @@ export function TreeCanvas(props: Props) {
     return latestIndex.current.nearest(world.x, world.y, HIT_PX / view.current.scale);
   };
 
+  /** The map moved under a still pointer, so the box no longer belongs to what is there. */
+  const dropTip = () => {
+    setTip(null);
+    latest.current.onHover(null);
+  };
   const zoom = (factor: number) => {
+    dropTip();
     const { width, height } = size.current;
     view.current = zoomAt(view.current, { x: width / 2, y: height / 2 }, factor);
     paint.current();
@@ -180,6 +210,7 @@ export function TreeCanvas(props: Props) {
     paint.current();
   };
   const pan = (dx: number, dy: number) => {
+    setTip(null);
     view.current = panBy(view.current, dx, dy);
     paint.current();
   };
@@ -191,7 +222,7 @@ export function TreeCanvas(props: Props) {
         tabIndex={0}
         role="application"
         aria-label="Passive tree map. Drag to move, scroll or press plus and minus to zoom, arrow keys to move. Use the search to find nodes."
-        className="block h-[70vh] w-full cursor-grab touch-none border border-line bg-background active:cursor-grabbing"
+        className="block h-[85vh] min-h-[560px] w-full cursor-grab touch-none border border-line bg-background active:cursor-grabbing"
         onPointerDown={(event) => {
           // Only the main button, and only one finger: the rest would pan erratically.
           if (event.button !== 0 || press.current) return;
@@ -202,12 +233,19 @@ export function TreeCanvas(props: Props) {
         onPointerMove={(event) => {
           const point = at(event);
           const drag = press.current;
-          if (!drag) return props.onHover(nodeAt(point));
+          if (!drag) {
+            const id = nodeAt(point);
+            setTip(id === null ? null : { ...point, ...size.current });
+            return props.onHover(id);
+          }
           if (drag.id !== event.pointerId) return;
           if (Math.hypot(point.x - drag.from.x, point.y - drag.from.y) > DRAG_SLOP) {
             drag.moved = true;
           }
-          if (drag.moved) pan(point.x - drag.last.x, point.y - drag.last.y);
+          if (drag.moved) {
+            setTip(null);
+            pan(point.x - drag.last.x, point.y - drag.last.y);
+          }
           drag.last = point;
         }}
         onPointerUp={(event) => {
@@ -217,7 +255,10 @@ export function TreeCanvas(props: Props) {
           if (!drag.moved) props.onSelect(nodeAt(at(event)));
         }}
         onPointerCancel={() => (press.current = null)}
-        onPointerLeave={() => props.onHover(null)}
+        onPointerLeave={() => {
+          setTip(null);
+          props.onHover(null);
+        }}
         onKeyDown={(event) => {
           // The browser's own shortcuts, such as Ctrl and plus to zoom the page, are not ours.
           if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -236,6 +277,27 @@ export function TreeCanvas(props: Props) {
           event.preventDefault();
         }}
       />
+      {props.centre && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div ref={overlay} className="pointer-events-auto absolute top-0 left-0">
+            {props.centre.content}
+          </div>
+        </div>
+      )}
+      {tip && props.tooltip && (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute z-10 w-72 max-w-[80%] border border-gold bg-surface p-3 text-sm shadow-lg"
+          style={{
+            left: tip.x > tip.width / 2 ? undefined : tip.x + 18,
+            right: tip.x > tip.width / 2 ? tip.width - tip.x + 18 : undefined,
+            top: tip.y > tip.height / 2 ? undefined : tip.y + 18,
+            bottom: tip.y > tip.height / 2 ? tip.height - tip.y + 18 : undefined,
+          }}
+        >
+          {props.tooltip}
+        </div>
+      )}
       <div className="absolute top-2 right-2 flex flex-col gap-1">
         <button type="button" className="btn btn-quiet" onClick={() => zoom(1.4)}>
           Zoom in

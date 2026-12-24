@@ -110,6 +110,48 @@ describe("useTreePlan", () => {
     expect(ids(result.current.allocated)).toEqual([0, 1]);
   });
 
+  it("keeps each plan key apart", () => {
+    const { result, rerender } = plan("a");
+    act(() => void result.current.allocate(3));
+    rerender({ planKey: "b", base: [1] });
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+    expect(result.current.canUndo).toBe(false);
+    rerender({ planKey: "a", base: [1] });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("refuses a path that costs more points than are left", () => {
+    const { result } = renderHook(() =>
+      useTreePlan({ graph, setup, base: [0], planKey: "c", limit: { main: 2, ascendancy: 0 } }),
+    );
+    let outcome: ReturnType<typeof result.current.allocate> | undefined;
+    act(() => void (outcome = result.current.allocate(3)));
+    expect(outcome).toMatchObject({ ok: false, reason: expect.stringMatching(/2 points left/) });
+    expect(ids(result.current.allocated)).toEqual([0]);
+  });
+
+  it("says why a path is over the limit before it is clicked", () => {
+    const { result } = renderHook(() =>
+      useTreePlan({ graph, setup, base: [0], planKey: "d", limit: { main: 2, ascendancy: 0 } }),
+    );
+    expect(result.current.refusal([1, 2, 3])).toMatch(/2 points left/);
+    expect(result.current.refusal([1])).toBeNull();
+  });
+
+  it("writes another plan with a step to undo it", () => {
+    localStorage.setItem("poe2-tree-plan:f", JSON.stringify({ nodes: [1] }));
+    const memory = new Map();
+    const { result, rerender } = renderHook(
+      ({ planKey }) => useTreePlan({ graph, setup, base: [0], planKey, memory }),
+      { initialProps: { planKey: "e" } },
+    );
+    act(() => result.current.replaceFor("f", [1, 2]));
+    rerender({ planKey: "f" });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+    act(() => result.current.undo());
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+  });
+
   it("keeps the plan for the next visit", () => {
     const first = plan();
     act(() => void first.result.current.allocate(3));
@@ -117,28 +159,16 @@ describe("useTreePlan", () => {
 
     const { result } = plan();
     expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
-    expect(result.current.restarted).toBe(false);
-  });
-
-  it("starts again from the new character, and says so, when the character changes", () => {
-    const { result, rerender } = plan("a");
-    act(() => void result.current.allocate(3));
-
-    rerender({ planKey: "b", base: [1, 5] });
-
-    expect(ids(result.current.allocated)).toEqual([0, 1, 5]);
-    expect(result.current.restarted).toBe(true);
-    expect(result.current.canUndo).toBe(false);
   });
 
   it("ignores stored nodes that are not on the tree, and damaged storage", () => {
     localStorage.setItem(
-      "poe2-tree-plan",
+      "poe2-tree-plan:a",
       JSON.stringify({ key: "a", nodes: [1, 2, 999, "x", 1.5] }),
     );
     expect(ids(plan().result.current.allocated)).toEqual([0, 1, 2]);
 
-    localStorage.setItem("poe2-tree-plan", "{not json");
+    localStorage.setItem("poe2-tree-plan:a", "{not json");
     expect(ids(plan().result.current.allocated)).toEqual([0, 1]);
   });
 
@@ -176,23 +206,14 @@ describe("useTreePlan", () => {
         useTreePlan({ graph, base: [0, 1], ...props }),
       { initialProps: { planKey: "loading", setup: null as Setup | null } },
     );
-    expect(JSON.parse(localStorage.getItem("poe2-tree-plan") ?? "{}").nodes).toContain(3);
+    expect(JSON.parse(localStorage.getItem("poe2-tree-plan:a") ?? "{}").nodes).toContain(3);
     rerender({ planKey: "a", setup });
     expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
-    expect(result.current.restarted).toBe(false);
-  });
-
-  it("does not say it restarted when there was no class to plan for", () => {
-    const first = plan();
-    act(() => void first.result.current.allocate(3));
-    first.unmount();
-    const { result } = plan("class::", [], null);
-    expect(result.current.restarted).toBe(false);
   });
 
   it("drops stored nodes that are cut off, blighted, or not allowed", () => {
     // 2 is cut off (1 is not stored), 4 is blighted.
-    localStorage.setItem("poe2-tree-plan", JSON.stringify({ key: "a", nodes: [3, 4, 5] }));
+    localStorage.setItem("poe2-tree-plan:a", JSON.stringify({ key: "a", nodes: [3, 4, 5] }));
     const { result } = plan("a", [], setup);
     expect(ids(result.current.allocated)).toEqual([0]);
   });

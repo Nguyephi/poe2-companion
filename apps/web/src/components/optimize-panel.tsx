@@ -48,7 +48,8 @@ export function OptimizePanel(props: {
       .slice(0, 12);
   }, [props.keys, find]);
   const chosen = Object.entries(weights).filter(([, weight]) => weight > 0);
-  const count = (value: number) => Math.max(0, Math.min(500, Math.floor(value) || 0));
+  const count = (value: number) =>
+    Math.max(0, Math.min(DEFAULT_BUDGET.main, Math.floor(value) || 0));
 
   const objective = (): Objective =>
     choice === "custom" ? Object.fromEntries(chosen) : presetObjective(choice, props.keys);
@@ -61,10 +62,10 @@ export function OptimizePanel(props: {
           Fill the tree
         </h2>
         <p className="mb-3 text-sm text-muted">
-          Finds a connected tree that spends all the points on the stats you choose. It replaces
-          your current plan, including your character&apos;s nodes, except the nodes you keep. It is
-          the best one the search found, not a proven best, and it counts only the tree&apos;s own
-          numbers: gear, level and skills are not included.
+          Finds a connected tree that spends all the points on the stats you choose. It replaces the
+          plan in this tab, except the nodes you keep. It is the best one the search found, not a
+          proven best, and it counts only the tree&apos;s own numbers: gear, level and skills are
+          not included.
         </p>
 
         <div className="mb-3 flex flex-wrap gap-4">
@@ -88,7 +89,7 @@ export function OptimizePanel(props: {
             <input
               type="number"
               min={0}
-              max={500}
+              max={DEFAULT_BUDGET.main}
               className="w-24 border border-line bg-background p-2"
               value={main}
               onChange={(event) => setMain(count(event.target.valueAsNumber))}
@@ -100,10 +101,14 @@ export function OptimizePanel(props: {
               <input
                 type="number"
                 min={0}
-                max={20}
+                max={DEFAULT_BUDGET.ascendancy}
                 className="w-24 border border-line bg-background p-2"
                 value={ascendancy}
-                onChange={(event) => setAscendancy(Math.min(20, count(event.target.valueAsNumber)))}
+                onChange={(event) =>
+                  setAscendancy(
+                    Math.min(DEFAULT_BUDGET.ascendancy, count(event.target.valueAsNumber)),
+                  )
+                }
               />
             </label>
           )}

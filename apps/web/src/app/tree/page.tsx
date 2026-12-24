@@ -8,11 +8,13 @@ export default function TreePage() {
   return (
     <>
       <PageHeading title="Passive tree">
-        The whole tree. Search for what you want and the matching nodes light up; drag to move and
-        scroll to zoom. Allocated nodes are drawn in gold: click a node to allocate the way to it,
-        click it again to remove it.
+        Hover a node to read it. In a planner tab, click a node to allocate the way to it and click
+        it again to remove it. Drag to move and scroll to zoom.
       </PageHeading>
-      <PassiveTreeViewer />
+      {/* Wider than the rest of the site: the map needs the room. */}
+      <div className="ml-[calc(50%-50vw+1rem)] w-[calc(100vw-2rem)]">
+        <PassiveTreeViewer />
+      </div>
     </>
   );
 }
