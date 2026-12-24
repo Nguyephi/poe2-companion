@@ -12,7 +12,7 @@ import {
   setupFor,
 } from "@/lib/tree-allocation";
 import { compareTallies, tally, type Objective } from "@poe2/engine";
-import { TreeStats } from "./tree-stats";
+import { Changes, TreeStats } from "./tree-stats";
 import type { Optimize, Search } from "@/lib/optimize-client";
 import { DEFAULT_BUDGET, OptimizePanel, type Run } from "./optimize-panel";
 import { sanitize, useTreePlan, type PlanState } from "@/lib/use-tree-plan";
@@ -41,12 +41,15 @@ export type Tab =
 export function TreeWorkspace({
   tree,
   tab,
+  tabBar,
   character,
   optimize,
   memory,
 }: {
   tree: PassiveTree;
   tab: Tab;
+  /** The tabs, drawn right above the map. */
+  tabBar: React.ReactNode;
   /** The imported character, if any: planners can copy it and compare with it. */
   character: Character | null;
   optimize: Optimize;
@@ -54,6 +57,7 @@ export function TreeWorkspace({
   memory: { plans: Map<string, PlanState>; pins: Map<string, ReadonlySet<number>> };
 }) {
   const readOnly = tab.kind === "character";
+  const tabId = tab.kind === "character" ? "tab-character" : `tab-planner-${tab.planner.id}`;
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<SearchKind[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -289,6 +293,17 @@ export function TreeWorkspace({
       {hovered.stats.map((line, at) => (
         <p key={at}>{line}</p>
       ))}
+      {preview && !overLimit(hovered.id) && (
+        <div className="mt-2 border-t border-line pt-2">
+          <p className="font-semibold">
+            Tree stats if you {allocated.has(hovered.id) ? "remove" : "allocate"}
+          </p>
+          <Changes rows={preview.slice(0, TIP_CHANGES)} label="Tree stats after the click" />
+          {preview.length > TIP_CHANGES && (
+            <p className="text-muted">and {preview.length - TIP_CHANGES} more, listed below</p>
+          )}
+        </div>
+      )}
       <p className="mt-2 text-muted">
         {readOnly || !setup
           ? readOnly
@@ -412,6 +427,30 @@ export function TreeWorkspace({
         </p>
       </div>
 
+      {tabBar}
+      <div id="tree-panel" role="tabpanel" aria-labelledby={tabId}>
+        <TreeCanvas
+          nodes={layout.nodes}
+          bounds={bounds}
+          allocated={allocated}
+          matches={matches}
+          selectedId={selectedId}
+          hoveredId={hoveredId}
+          focus={focus}
+          start={MIDDLE}
+          tooltip={tooltip}
+          centre={{ y: layout.top, content: centre }}
+          onHover={setHoveredId}
+          previewAdd={previewAdd}
+          previewCut={previewCut}
+          pinned={kept}
+          onSelect={(id) => {
+            setSelectedId(id);
+            if (id !== null) toggle(id);
+          }}
+        />
+      </div>
+
       <p data-testid="plan-summary" className="font-semibold">
         {setup
           ? readOnly
@@ -456,27 +495,6 @@ export function TreeWorkspace({
       <p data-testid="plan-notice" role="status" aria-live="polite" className="text-sm text-muted">
         <span key={noticeState.n}>{noticeState.text}</span>
       </p>
-
-      <TreeCanvas
-        nodes={layout.nodes}
-        bounds={bounds}
-        allocated={allocated}
-        matches={matches}
-        selectedId={selectedId}
-        hoveredId={hoveredId}
-        focus={focus}
-        start={MIDDLE}
-        tooltip={tooltip}
-        centre={{ y: layout.top, content: centre }}
-        onHover={setHoveredId}
-        previewAdd={previewAdd}
-        previewCut={previewCut}
-        pinned={kept}
-        onSelect={(id) => {
-          setSelectedId(id);
-          if (id !== null) toggle(id);
-        }}
-      />
 
       {!readOnly && (
         <OptimizePanel
@@ -575,6 +593,9 @@ function refundText(graph: ReturnType<typeof buildGraph>, ids: readonly number[]
   ];
   return parts.join(" and ");
 }
+
+/** The most stat changes the hover box lists. */
+const TIP_CHANGES = 6;
 
 /** Where every tab's map opens: the middle, with the class starts around it. */
 const MIDDLE = { x: 0, y: 0 };

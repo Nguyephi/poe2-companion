@@ -11,8 +11,8 @@ export default function TreePage() {
         Hover a node to read it. In a planner tab, click a node to allocate the way to it and click
         it again to remove it. Drag to move and scroll to zoom.
       </PageHeading>
-      {/* Wider than the rest of the site: the map needs the room. */}
-      <div className="ml-[calc(50%-50vw+1rem)] w-[calc(100vw-2rem)]">
+      {/* Wider than the rest of the site, with room left at the sides to scroll the page. */}
+      <div className="relative left-1/2 w-[max(100%,min(75rem,calc(100vw-12rem)))] -translate-x-1/2">
         <PassiveTreeViewer />
       </div>
     </>

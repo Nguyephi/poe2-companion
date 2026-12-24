@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PassiveTree } from "@poe2/data/passive-tree";
 import { optimizeInWorker, type Optimize } from "@/lib/optimize-client";
 import {
@@ -99,9 +99,24 @@ function Tabs({
     setPlanners(list);
     savePlanners(list);
   };
+  // The bar is redrawn with the tab it opens, so focus is moved once that has happened.
+  const focusTab = useRef(false);
   const open = (id: string) => {
+    focusTab.current = true;
     setChosen(id);
-    document.getElementById(`tab-${id}`)?.focus();
+  };
+  useEffect(() => {
+    if (!focusTab.current) return;
+    focusTab.current = false;
+    document.getElementById(`tab-${active}`)?.focus();
+  }, [active, planners]);
+  const remove = (id: number) => {
+    if (deleting !== id) return setDeleting(id);
+    setDeleting(null);
+    const list = removePlanner(planners, id);
+    forget(id);
+    keep(list);
+    open(tabOf(planner && planner.id !== id ? planner : (list[0] as Planner)));
   };
 
   const tab: Tab | null = planner
@@ -114,94 +129,124 @@ function Tabs({
       ? { kind: "character", character }
       : null;
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-2 border-b border-line">
-        <div
-          role="tablist"
-          aria-label="Trees"
-          className="flex flex-wrap gap-1"
-          onKeyDown={(event) => {
-            if (event.key === "Home" || event.key === "End") {
-              event.preventDefault();
-              open(ids[event.key === "Home" ? 0 : ids.length - 1] as string);
-              return;
-            }
-            const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            if (!step) return;
-            event.preventDefault();
-            open(ids[(ids.indexOf(active) + step + ids.length) % ids.length] as string);
-          }}
-        >
-          {ids.map((id) => (
-            <button
+  const bar = (
+    <div
+      data-testid="tree-tabs"
+      className="-mb-4 flex flex-wrap items-end gap-1 border-b border-line"
+    >
+      <div
+        role="tablist"
+        aria-label="Trees"
+        className="flex flex-wrap gap-1"
+        onKeyDown={(event) => {
+          const at = ids.indexOf(active);
+          const to: Record<string, number> = {
+            ArrowRight: at + 1,
+            ArrowLeft: at - 1 + ids.length,
+            Home: 0,
+            End: ids.length - 1,
+          };
+          const next = to[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          open(ids[next % ids.length] as string);
+        }}
+      >
+        {ids.map((id) => {
+          const own = planners.find((p) => tabOf(p) === id);
+          const name = own ? `Planner ${own.id}` : "My character";
+          const on = id === active;
+          return (
+            <div
               key={id}
-              id={`tab-${id}`}
-              type="button"
-              role="tab"
-              aria-selected={id === active}
-              aria-controls="tree-panel"
-              tabIndex={id === active ? 0 : -1}
-              className={`border border-b-0 px-4 py-2 ${id === active ? "border-gold font-semibold text-gold" : "border-line text-muted"}`}
-              onClick={() => setChosen(id)}
+              role="presentation"
+              className={`flex items-center border border-b-0 ${on ? "border-gold" : "border-line"}`}
             >
-              {id === CHARACTER ? "My character" : `Planner ${id.slice("planner-".length)}`}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="btn btn-quiet mb-1"
-          disabled={planners.length >= MAX_PLANNERS}
-          onClick={() => {
-            const list = addPlanner(planners);
-            keep(list);
-            setChosen(tabOf(list.at(-1) as Planner));
-          }}
-        >
-          New planner
-        </button>
-        {planner && planners.length > 1 && (
-          <button
-            type="button"
-            className="btn btn-quiet mb-1"
-            onBlur={() => setDeleting(null)}
-            onClick={() => {
-              if (deleting !== planner.id) return setDeleting(planner.id);
-              setDeleting(null);
-              const list = removePlanner(planners, planner.id);
-              forget(planner.id);
-              keep(list);
-              open(tabOf(list[0] as Planner));
-            }}
-          >
-            {deleting === planner.id ? "Really delete it?" : "Delete this planner"}
-          </button>
-        )}
+              <button
+                id={`tab-${id}`}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-controls="tree-panel"
+                tabIndex={on ? 0 : -1}
+                className={`px-4 py-2 ${on ? "font-semibold text-gold" : "text-muted"}`}
+                onClick={() => open(id)}
+              >
+                {name}
+              </button>
+              {own && planners.length > 1 && (
+                <button
+                  type="button"
+                  className="mr-1 px-2 py-1 text-muted hover:text-danger"
+                  aria-label={`${deleting === own.id ? "Really delete" : "Delete"} ${name}`}
+                  title={`Delete ${name}`}
+                  onBlur={() => setDeleting(null)}
+                  onClick={() => remove(own.id)}
+                >
+                  {deleting === own.id ? <span className="text-danger">Delete?</span> : <Trash />}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
+      <button
+        type="button"
+        className="border border-b-0 border-line px-4 py-2 text-gold hover:border-gold"
+        aria-label="New planner"
+        title="New planner"
+        disabled={planners.length >= MAX_PLANNERS}
+        onClick={() => {
+          const list = addPlanner(planners);
+          keep(list);
+          open(tabOf(list.at(-1) as Planner));
+        }}
+      >
+        +
+      </button>
+    </div>
+  );
 
+  return tab ? (
+    <TreeWorkspace
+      key={active}
+      tree={tree}
+      tab={tab}
+      tabBar={bar}
+      character={character}
+      optimize={optimize}
+      memory={memory}
+    />
+  ) : (
+    <div className="flex flex-col gap-4">
+      {bar}
       <div id="tree-panel" role="tabpanel" aria-labelledby={`tab-${active}`}>
-        {tab ? (
-          <TreeWorkspace
-            key={active}
-            tree={tree}
-            tab={tab}
-            character={character}
-            optimize={optimize}
-            memory={memory}
-          />
-        ) : (
-          <Panel>
-            <p>
-              No character yet. Import a code on{" "}
-              <Link href="/" className="underline">
-                Home
-              </Link>{" "}
-              or sync PoB2 to see its tree here, or open a planner tab.
-            </p>
-          </Panel>
-        )}
+        <Panel>
+          <p>
+            No character yet. Import a code on{" "}
+            <Link href="/" className="underline">
+              Home
+            </Link>{" "}
+            or sync PoB2 to see its tree here, or open a planner tab.
+          </p>
+        </Panel>
       </div>
     </div>
+  );
+}
+
+function Trash() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </svg>
   );
 }

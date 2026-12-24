@@ -63,7 +63,7 @@ describe("Passive tree viewer", () => {
     await search();
     expect(screen.queryByText("Loading the tree…")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Passive tree map/)).toBeInTheDocument();
-    expect(draws.clears).toBeGreaterThan(0);
+    await waitFor(() => expect(draws.clears).toBeGreaterThan(0));
   });
 
   it("says so when the tree cannot be loaded", async () => {
@@ -163,9 +163,9 @@ describe("Passive tree viewer", () => {
 
     openTab("Planner 1");
     expect(screen.getByLabelText("Class")).toHaveValue("Shadow");
-    fireEvent.click(screen.getByRole("button", { name: "Delete this planner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Planner 1" }));
     expect(screen.getByRole("tab", { name: "Planner 1" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Really delete it?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 1" }));
     expect(screen.queryByRole("tab", { name: "Planner 2" })).toBeInTheDocument();
     expect(
       screen.queryByRole("tab", { name: "Planner 1", selected: false }),
@@ -215,6 +215,44 @@ describe("Passive tree viewer", () => {
     expect(screen.queryByRole("option", { name: "Abyssal Lich" })).not.toBeInTheDocument();
     fireEvent.change(await search(), { target: { value: "xyzzy plugh" } });
     expect(screen.getByText(/once you choose an ascendancy/)).toBeInTheDocument();
+  });
+
+  it("puts the tabs right above the map", async () => {
+    show();
+    await search();
+    const bar = screen.getByTestId("tree-tabs");
+    expect(bar.nextElementSibling).toContainElement(screen.getByLabelText(/Passive tree map/));
+  });
+
+  it("deletes a planner that is not open without leaving the one that is", async () => {
+    show();
+    await search();
+    expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Planner 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 1" }));
+
+    expect(screen.queryByRole("tab", { name: "Planner 1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Planner 2" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows in the hover box how the tree's stats would change, and again after a click", async () => {
+    show();
+    await search();
+    chooseClass("Shadow");
+    fireEvent.change(await search(), { target: { value: "zealot's oath" } });
+    fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
+    const map = screen.getByLabelText(/Passive tree map/);
+    const at = { clientX: 400, clientY: 300, pointerId: 1, button: 0 };
+
+    fireEvent.pointerMove(map, at);
+    const tip = () => screen.getByRole("tooltip");
+    expect(within(tip()).getByText("Tree stats if you allocate")).toBeInTheDocument();
+    expect(within(tip()).getAllByRole("listitem").length).toBeGreaterThan(0);
+
+    fireEvent.pointerDown(map, at);
+    fireEvent.pointerUp(map, at);
+    expect(within(tip()).getByText("Tree stats if you remove")).toBeInTheDocument();
   });
 
   it("moves between tabs with the arrow keys", async () => {
@@ -330,6 +368,7 @@ describe("Passive tree viewer", () => {
     it("keeps the scroll for zooming, and leaves the browser's own zoom keys alone", async () => {
       show();
       await search();
+      await waitFor(() => expect(draws.clears).toBeGreaterThan(0));
 
       const wheel = new WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
       map().dispatchEvent(wheel);

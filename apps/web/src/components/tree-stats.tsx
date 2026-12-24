@@ -21,7 +21,7 @@ const matches = (text: string, query: string) => {
   return words.every((word) => text.toLowerCase().includes(word));
 };
 
-function Changes({ rows, label }: { rows: readonly StatChange[]; label: string }) {
+export function Changes({ rows, label }: { rows: readonly StatChange[]; label: string }) {
   return (
     <ul aria-label={label} className="flex flex-col gap-1 text-sm">
       {rows.map((row) => (

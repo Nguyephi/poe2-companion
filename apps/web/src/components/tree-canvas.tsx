@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildIndex } from "@/lib/tree-index";
 import { SIZE, paintTree, type PaintNode } from "@/lib/tree-paint";
 import {
@@ -49,7 +49,7 @@ const DRAG_SLOP = 4;
 const HIT_PX = 14;
 const FOCUS_SCALE = 0.35;
 /** Close enough that the controls in the middle fit between the ascendancy and the class starts. */
-const START_SCALE = 0.2;
+const START_SCALE = 0.17;
 
 /** The tree as one canvas: pan by dragging, zoom with the wheel, the buttons or + and -. */
 export function TreeCanvas(props: Props) {
@@ -66,6 +66,15 @@ export function TreeCanvas(props: Props) {
   const placed = useRef(false);
   /** Where the pointer is over a node, with the map's size then, to keep the box on the map. */
   const [tip, setTip] = useState<(Point & Size) | null>(null);
+  const tipBox = useRef<HTMLDivElement>(null);
+  // Beside the pointer, and as high up as it takes to stay on the map: its height is only known
+  // once drawn, and it changes with what the node says.
+  useLayoutEffect(() => {
+    const box = tipBox.current;
+    if (!box || !tip) return;
+    const top = Math.min(tip.y - 24, tip.height - box.offsetHeight);
+    box.style.top = `${Math.max(0, top)}px`;
+  });
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const index = useMemo(
     () => buildIndex(nodes.map((node) => ({ ...node, reach: SIZE[node.kind] }))),
@@ -222,7 +231,7 @@ export function TreeCanvas(props: Props) {
         tabIndex={0}
         role="application"
         aria-label="Passive tree map. Drag to move, scroll or press plus and minus to zoom, arrow keys to move. Use the search to find nodes."
-        className="block h-[85vh] min-h-[560px] w-full cursor-grab touch-none border border-line bg-background active:cursor-grabbing"
+        className="block h-[65vh] min-h-[420px] w-full cursor-grab touch-none border border-line bg-background active:cursor-grabbing"
         onPointerDown={(event) => {
           // Only the main button, and only one finger: the rest would pan erratically.
           if (event.button !== 0 || press.current) return;
@@ -286,13 +295,12 @@ export function TreeCanvas(props: Props) {
       )}
       {tip && props.tooltip && (
         <div
+          ref={tipBox}
           role="tooltip"
           className="pointer-events-none absolute z-10 w-72 max-w-[80%] border border-gold bg-surface p-3 text-sm shadow-lg"
           style={{
             left: tip.x > tip.width / 2 ? undefined : tip.x + 18,
             right: tip.x > tip.width / 2 ? tip.width - tip.x + 18 : undefined,
-            top: tip.y > tip.height / 2 ? undefined : tip.y + 18,
-            bottom: tip.y > tip.height / 2 ? tip.height - tip.y + 18 : undefined,
           }}
         >
           {props.tooltip}
