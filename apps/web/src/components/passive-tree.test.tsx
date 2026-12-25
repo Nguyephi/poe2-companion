@@ -43,7 +43,17 @@ const show = (loadTree?: () => Promise<never>, optimize?: Optimize) =>
     <PassiveTreeViewer {...(loadTree ? { loadTree } : {})} {...(optimize ? { optimize } : {})} />,
     { wrapper: Providers },
   );
-const search = () => screen.findByRole("searchbox", { name: "Search the tree" });
+/**
+ * The search box, once the map has drawn. The map draws and listens in an effect, which can run
+ * after the page's text is already there.
+ */
+async function search() {
+  const box = await screen.findByRole("searchbox", { name: "Search the tree" });
+  if (screen.queryByLabelText(/Passive tree map/)) {
+    await waitFor(() => expect(draws.clears).toBeGreaterThan(0));
+  }
+  return box;
+}
 const results = () => screen.getByRole("list", { name: "Search results" });
 const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 const chooseClass = (value: string) =>
@@ -63,7 +73,7 @@ describe("Passive tree viewer", () => {
     await search();
     expect(screen.queryByText("Loading the tree…")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Passive tree map/)).toBeInTheDocument();
-    await waitFor(() => expect(draws.clears).toBeGreaterThan(0));
+    expect(draws.clears).toBeGreaterThan(0);
   });
 
   it("says so when the tree cannot be loaded", async () => {
@@ -368,7 +378,6 @@ describe("Passive tree viewer", () => {
     it("keeps the scroll for zooming, and leaves the browser's own zoom keys alone", async () => {
       show();
       await search();
-      await waitFor(() => expect(draws.clears).toBeGreaterThan(0));
 
       const wheel = new WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
       map().dispatchEvent(wheel);
