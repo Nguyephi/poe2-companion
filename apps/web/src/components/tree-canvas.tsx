@@ -212,6 +212,7 @@ export function TreeCanvas(props: Props) {
     paint.current();
   };
   const reset = () => {
+    dropTip();
     const { start } = latest.current;
     view.current = start
       ? centerOn(view.current, start, size.current, START_SCALE)
@@ -219,7 +220,7 @@ export function TreeCanvas(props: Props) {
     paint.current();
   };
   const pan = (dx: number, dy: number) => {
-    setTip(null);
+    dropTip();
     view.current = panBy(view.current, dx, dy);
     paint.current();
   };

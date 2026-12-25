@@ -152,6 +152,19 @@ describe("useTreePlan", () => {
     expect(ids(result.current.allocated)).toEqual([0, 1]);
   });
 
+  it("replaces the open plan with exactly the given nodes, hidden ones included", () => {
+    const asc = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0]),
+      node(9, [8], { ascendancy: "X" }),
+      node(8, [9], { ascendancy: "X" }),
+    ]);
+    localStorage.setItem("poe2-tree-plan:h", JSON.stringify({ nodes: [0, 9, 8] }));
+    const { result } = renderHook(() => useTreePlan({ graph: asc, setup, base: [], planKey: "h" }));
+    act(() => result.current.replaceFor("h", [1]));
+    expect(JSON.parse(localStorage.getItem("poe2-tree-plan:h") ?? "")).toEqual({ nodes: [1] });
+  });
+
   it("keeps the plan for the next visit", () => {
     const first = plan();
     act(() => void first.result.current.allocate(3));

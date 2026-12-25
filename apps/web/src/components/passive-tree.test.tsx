@@ -265,6 +265,26 @@ describe("Passive tree viewer", () => {
     expect(within(tip()).getByText("Tree stats if you remove")).toBeInTheDocument();
   });
 
+  it("leaves focus on the dropdown after the open tab was clicked", async () => {
+    show();
+    await search();
+    openTab("Planner 1");
+    const picker = screen.getByLabelText("Class");
+    act(() => picker.focus());
+    chooseClass("Shadow");
+    expect(screen.getByLabelText("Class")).toHaveFocus();
+  });
+
+  it("does not delete a planner on a double click", async () => {
+    show();
+    await search();
+    fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+    const trash = () => screen.getByRole("button", { name: /delete Planner 2$/i });
+    fireEvent.click(trash(), { detail: 1 });
+    fireEvent.click(trash(), { detail: 2 });
+    expect(screen.getByRole("tab", { name: "Planner 2" })).toBeInTheDocument();
+  });
+
   it("moves between tabs with the arrow keys", async () => {
     show();
     await search();

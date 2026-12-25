@@ -301,7 +301,9 @@ export function TreeWorkspace({
           </p>
           <Changes rows={preview.slice(0, TIP_CHANGES)} label="Tree stats after the click" />
           {preview.length > TIP_CHANGES && (
-            <p className="text-muted">and {preview.length - TIP_CHANGES} more, listed below</p>
+            <p className="text-muted">
+              and {preview.length - TIP_CHANGES} more, in the stats panel
+            </p>
           )}
         </div>
       )}
@@ -469,7 +471,11 @@ export function TreeWorkspace({
         </div>
         {/* From the top of the tabs to the foot of a 65vh map. */}
         <div className="lg:max-h-[calc(65vh+2.75rem)] lg:overflow-y-auto">
-          <TreeStats rows={rows} changed={comparable ? changed : []} preview={preview} />
+          <TreeStats
+            rows={rows}
+            changed={comparable ? changed : []}
+            preview={previewId !== null && overLimit(previewId) ? null : preview}
+          />
         </div>
       </div>
 

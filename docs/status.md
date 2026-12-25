@@ -1,6 +1,15 @@
 # Project status
 
-Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`. This file holds decisions made in planning chats that aren't written down elsewhere.
+Last updated: 2026-12-24. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`. This file holds decisions made in planning chats that aren't written down elsewhere.
+
+## Tree page: start here
+- Merged to `main`: tree data, viewer and allocation (PRs #30-#32).
+- Open, green, **merged by the user only** (engine): #33 stat tally (now based on `main`), then #34 optimizer.
+- Open: #35 tree page redesign, stacked on #34. It holds the current page. Work on `feat/tree-page-redesign`.
+- Stacked merges: squash-merge without `--delete-branch`, retarget the next PR to `main`, merge `main` into its branch.
+- The page today: tabs above the map (My character, read-only, from PoB2; up to 6 planners with + and a trash icon), class/ascendancy dropdowns in the middle of the tree, hover box with stats and changes, stats panel on the right (green = number up, red = down), node colours by stat theme (our own approximation, not the game's art).
+- The user wants more adjustments, especially a look closer to the game, and will write a plan. The build database on `/builds` waits until they are happy with this page. It is not approved.
+- Known limits: green/red follow the sign, not whether it is good; spell-damage nodes use the mana colour and "fire an arrow" reads as Fire; weapon sets are not modelled; switching tabs resets search and map position; two browser windows can overwrite each other's planner list; the hover box can cross the map's edge on narrow windows; Abyssal Lich has no nodes in the data.
 
 ## Where we are
 - Phases 0-5 done: plan, repo (private, GitHub), CLAUDE.md, roadmap, lint/format, tests, CI.
@@ -56,7 +65,7 @@ Last updated: 2026-12-20. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 
 ## Next, in order
 1. PoB2 sync and the Equipped Gear page (`/character`, PR `feat/equipped-gear-page`, stacked on `feat/pob2-sync`). PoB2 sync is built (PR `feat/pob2-sync`): the helper watches PoB2's Builds folder (read-only, newest `.xml`) and sends it over the socket; Home shows "Synced from PoB2". Weapon stats are done (PRs #23-#27). Unconfirmed formula guesses remain: quality, % increased crit, converted base with local % physical.
-2. Passive tree planner (long term). Done: tree data (PR #30) and the viewer with search on `/tree` (PR `feat/tree-viewer`, stacked on #30). Allocating nodes (PR `feat/tree-allocation`, stacked on the viewer): click a node to allocate the path to it, click again to remove it and what it cuts off, undo/reset, plan saved per character and kept apart from it. Not modelled: point limits, weapon sets, attribute choices. Stats panel (PR `feat/tree-stats`): every stat line of the allocated nodes added up by stat, with the change against the character and a hover preview; tree only. Fill the tree (PR `feat/tree-optimizer`): pick a stat preset or your own weights and a point budget, the engine finds a connected tree (best found by search, not proven best); undo takes it back; nodes can be kept. Next: a searchable database of best-found builds (plan in the session). Engine core for stat numbers, then the "describe what you want" prompt box. Touch pinch-zoom and node icons are not done.
+2. Passive tree planner (long term). Done: tree data (PR #30) and the viewer with search on `/tree` (PR `feat/tree-viewer`, stacked on #30). Allocating nodes (PR `feat/tree-allocation`, stacked on the viewer): click a node to allocate the path to it, click again to remove it and what it cuts off, undo/reset, plan saved per character and kept apart from it. Not modelled: point limits, weapon sets, attribute choices. Stats panel (PR `feat/tree-stats`): every stat line of the allocated nodes added up by stat, with the change against the character and a hover preview; tree only. Fill the tree (PR `feat/tree-optimizer`): pick a stat preset or your own weights and a point budget, the engine finds a connected tree (best found by search, not proven best); undo takes it back; nodes can be kept. Now: the tree page redesign (see the top of this file). Later: a searchable database of best-found builds. Engine core for stat numbers, then the "describe what you want" prompt box. Touch pinch-zoom and node icons are not done.
 3. Inventory and Stash pages, shared Refresh, data-source layer, "I equipped this", auto-recognise equipped.
 4. Rest of the data pipeline (M1): mods (needed to tell local from global lines), stat translations, passive tree, tiers. Base items are done.
 5. Keyword tooltips (M3d)

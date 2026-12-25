@@ -102,6 +102,8 @@ function Tabs({
   // The bar is redrawn with the tab it opens, so focus is moved once that has happened.
   const focusTab = useRef(false);
   const open = (id: string) => {
+    // Already open: nothing redraws, so focus it now and leave no request waiting.
+    if (id === active) return document.getElementById(`tab-${id}`)?.focus();
     focusTab.current = true;
     setChosen(id);
   };
@@ -178,7 +180,8 @@ function Tabs({
                   aria-label={`${deleting === own.id ? "Really delete" : "Delete"} ${name}`}
                   title={`Delete ${name}`}
                   onBlur={() => setDeleting(null)}
-                  onClick={() => remove(own.id)}
+                  // The second click of a double click is not an answer to "Delete?".
+                  onClick={(event) => event.detail > 1 || remove(own.id)}
                 >
                   {deleting === own.id ? <span className="text-danger">Delete?</span> : <Trash />}
                 </button>

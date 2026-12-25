@@ -179,7 +179,14 @@ export function useTreePlan(input: Input) {
     refusal,
     /** Puts nodes into a plan that may not be the open one, keeping a step to undo it. */
     replaceFor(key: string, ids: readonly number[]) {
-      if (key === current.key) return change(new Set(ids));
+      // Exactly these: nothing hidden from the old plan comes along. Undo still has all of it.
+      if (key === current.key) {
+        return setState({
+          ...current,
+          allocated: new Set(ids),
+          undo: [...undo.slice(-(MAX_UNDO - 1)), current.allocated],
+        });
+      }
       const target = start(input, key);
       const next = {
         key,
