@@ -23,6 +23,14 @@ export interface PaintState {
   matches: ReadonlySet<number> | null;
   selectedId: number | null;
   hoveredId: number | null;
+  /** Nodes the plan added to the character's tree. */
+  added?: ReadonlySet<number>;
+  /** Nodes of the character's tree the plan took away. */
+  removed?: ReadonlySet<number>;
+  /** What clicking the hovered node would allocate. */
+  previewAdd?: ReadonlySet<number>;
+  /** What clicking the hovered node would remove. */
+  previewCut?: ReadonlySet<number>;
 }
 
 // Our own palette, as in globals.css. Shape and size carry the kind; colour only adds to it.
@@ -31,6 +39,7 @@ const NODE = "#8a8577";
 const LINK = "#4a402c";
 const TEXT = "#ece8df";
 const MATCH = "#6fcf7f";
+const CUT = "#ee6a5f";
 
 /** Radius in world units, and the least it is drawn at, in pixels. */
 export const SIZE: Record<SearchKind, number> = {
@@ -63,6 +72,7 @@ function shape(ctx: CanvasRenderingContext2D, kind: SearchKind, x: number, y: nu
 /** Draws the whole tree for the current view. No state: the same input draws the same picture. */
 export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const { nodes, byId, view, size, dpr, allocated, matches, selectedId, hoveredId } = state;
+  const { added, removed, previewAdd, previewCut } = state;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
 
@@ -156,6 +166,50 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
     ctx.arc(sx(n), sy(n), radius(n) + 5, 0, Math.PI * 2);
     ctx.stroke();
   }
+
+  // The plan against the character, told by shape as well as colour: a ring and a plus for
+  // what was added, a dashed ring and a cross for what was removed; the preview is dashed too.
+  const mark = (
+    ids: ReadonlySet<number> | undefined,
+    colour: string,
+    dashed: boolean,
+    glyph?: "plus" | "cross",
+  ) => {
+    if (!ids || ids.size === 0) return;
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 2;
+    ctx.setLineDash(dashed ? [4, 3] : []);
+    for (const id of ids) {
+      const n = byId.get(id);
+      if (!n || !inView(n)) continue;
+      const r = radius(n);
+      ctx.beginPath();
+      ctx.arc(sx(n), sy(n), r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      if (!glyph) continue;
+      const g = Math.max(r * 0.6, 3);
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      if (glyph === "plus") {
+        ctx.moveTo(sx(n) - g, sy(n));
+        ctx.lineTo(sx(n) + g, sy(n));
+        ctx.moveTo(sx(n), sy(n) - g);
+        ctx.lineTo(sx(n), sy(n) + g);
+      } else {
+        ctx.moveTo(sx(n) - g, sy(n) - g);
+        ctx.lineTo(sx(n) + g, sy(n) + g);
+        ctx.moveTo(sx(n) + g, sy(n) - g);
+        ctx.lineTo(sx(n) - g, sy(n) + g);
+      }
+      ctx.stroke();
+      ctx.setLineDash(dashed ? [4, 3] : []);
+    }
+    ctx.setLineDash([]);
+  };
+  mark(added, GOLD, false, "plus");
+  mark(removed, CUT, true, "cross");
+  mark(previewAdd, TEXT, true);
+  mark(previewCut, CUT, true, "cross");
 
   // Names: notables and keystones when zoomed in; matches from further out.
   ctx.font = "12px system-ui, sans-serif";

@@ -79,7 +79,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 
 ## M4. Tree viewer
 - [ ] Canvas renderer with pan/zoom from tree export `[feat/tree-render]`
-- [ ] Allocate/deallocate, highlight a node set, path finding to a node `[feat/tree-allocate]`
+- [x] Allocate/deallocate by click, path finding to a node, undo, plan kept per character `[feat/tree-allocation]` (not modelled: point limits, weapon sets, attribute choices; unconfirmed: paths through another class start are refused)
 - [ ] Live stat panel from the engine `[feat/tree-live-stats]`
 - [ ] Export the build as an in-game `.build` file (write via helper or download) `[feat/build-file-export]`
 

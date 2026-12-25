@@ -23,6 +23,10 @@ interface Props {
   matches: ReadonlySet<number> | null;
   selectedId: number | null;
   hoveredId: number | null;
+  added?: ReadonlySet<number>;
+  removed?: ReadonlySet<number>;
+  previewAdd?: ReadonlySet<number>;
+  previewCut?: ReadonlySet<number>;
   /** Centre the map on this node. A new `seq` centres again on the same node. */
   focus: { id: number; seq: number } | null;
   /** Where to look first, such as the character's class start; the whole tree if null. */
@@ -76,6 +80,7 @@ export function TreeCanvas(props: Props) {
       const context = element.getContext("2d");
       if (!context) return;
       const { allocated, matches, selectedId, hoveredId } = latest.current;
+      const { added, removed, previewAdd, previewCut } = latest.current;
       paintTree(context, {
         nodes,
         byId,
@@ -86,6 +91,10 @@ export function TreeCanvas(props: Props) {
         matches,
         selectedId,
         hoveredId,
+        added,
+        removed,
+        previewAdd,
+        previewCut,
       });
     };
     paint.current = () => {

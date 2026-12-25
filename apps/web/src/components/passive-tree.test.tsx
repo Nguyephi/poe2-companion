@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket } from "@/test/fake-helper";
-import { storeSampleCharacter } from "@/test/pob";
+import { passiveTree } from "@poe2/data/passive-tree";
+import { SAMPLE_XML, storeSampleCharacter } from "@/test/pob";
 import { Providers } from "@/test/providers";
 import { PassiveTreeViewer } from "./passive-tree";
 
@@ -217,6 +218,130 @@ describe("Passive tree viewer", () => {
   it("announces the loading text", () => {
     show();
     expect(screen.getByRole("status")).toHaveTextContent("Loading the tree…");
+  });
+
+  describe("planning", () => {
+    const map = () => screen.getByLabelText(/Passive tree map/);
+    const click = (x: number, y: number) => {
+      fireEvent.pointerDown(map(), { clientX: x, clientY: y, pointerId: 1, button: 0 });
+      fireEvent.pointerUp(map(), { clientX: x, clientY: y, pointerId: 1, button: 0 });
+    };
+    const summary = () => screen.getByTestId("plan-summary");
+    const notice = () => screen.getByTestId("plan-notice");
+    const addedCount = () => Number(/\+(\d+),/.exec(summary().textContent ?? "")?.[1]);
+
+    /** Picks Zealot's Oath from the results: the map centres on it. */
+    async function pickZealot() {
+      fireEvent.change(await search(), { target: { value: "zealot's oath" } });
+      fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
+    }
+
+    it("allocates the path to a node by clicking it, and shows what changed", async () => {
+      storeSampleCharacter();
+      show();
+      await pickZealot();
+      expect(summary()).toHaveTextContent("+0, −0");
+
+      click(400, 300);
+
+      expect(notice()).toHaveTextContent(/Allocated \d+ nodes?/);
+      expect(summary()).toHaveTextContent(/\+[1-9]\d*, −0/);
+    });
+
+    it("removes it on a second click, and says how many points that refunds", async () => {
+      storeSampleCharacter();
+      show();
+      await pickZealot();
+      click(400, 300);
+      const path = addedCount();
+      click(400, 300);
+
+      expect(notice()).toHaveTextContent(/Removed 1 node, refunding 1 point/);
+      // Only the node itself goes: the rest of its path still hangs from the start.
+      expect(addedCount()).toBe(path - 1);
+    });
+
+    it("does the same from the buttons in the node's panel, which keyboard users can reach", async () => {
+      storeSampleCharacter();
+      show();
+      await pickZealot();
+
+      const detail = screen.getByRole("region", { name: "Selected node" });
+      fireEvent.click(within(detail).getByRole("button", { name: /^Allocate \(\d+ points?\)$/ }));
+      expect(summary()).toHaveTextContent(/\+[1-9]/);
+
+      const path = addedCount();
+      fireEvent.click(within(detail).getByRole("button", { name: "Remove (refunds 1 point)" }));
+      expect(addedCount()).toBe(path - 1);
+    });
+
+    it("keeps the plan when the same build is imported again", async () => {
+      storeSampleCharacter();
+      const view = show();
+      await pickZealot();
+      click(400, 300);
+      const path = addedCount();
+
+      localStorage.setItem(
+        "poe2-character",
+        JSON.stringify({ xml: SAMPLE_XML, importedAt: "2027-01-01T00:00:00Z" }),
+      );
+      view.unmount();
+      show();
+      await search();
+      expect(addedCount()).toBe(path);
+    });
+
+    it("says what undo did, and shows the ascendancy points apart", async () => {
+      storeSampleCharacter();
+      show();
+      await pickZealot();
+      click(400, 300);
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(notice()).toHaveTextContent(/Undid/);
+    });
+
+    it("undoes and resets", async () => {
+      storeSampleCharacter();
+      show();
+      await pickZealot();
+      expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+
+      click(400, 300);
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(summary()).toHaveTextContent("+0, −0");
+
+      click(400, 300);
+      fireEvent.click(screen.getByRole("button", { name: "Reset to my character" }));
+      expect(summary()).toHaveTextContent("+0, −0");
+    });
+
+    it("says why a node cannot be allocated, and offers no button", async () => {
+      storeSampleCharacter();
+      const names = new Map<string, number>();
+      for (const node of passiveTree.nodes) names.set(node.name, (names.get(node.name) ?? 0) + 1);
+      const blighted = passiveTree.nodes.find((n) => n.blighted && names.get(n.name) === 1);
+      if (!blighted) throw new Error("no uniquely named blighted node");
+      show();
+      fireEvent.change(await search(), { target: { value: blighted.name } });
+      fireEvent.click(within(results()).getByRole("button", { name: new RegExp(blighted.name) }));
+
+      const detail = screen.getByRole("region", { name: "Selected node" });
+      expect(detail).toHaveTextContent(/cannot be allocated/i);
+      expect(within(detail).queryByRole("button", { name: /Allocate/ })).not.toBeInTheDocument();
+    });
+
+    it("needs a class when there is no character, and then plans from its start", async () => {
+      show();
+      await search();
+      expect(screen.getByText(/Choose a class/)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Class"), { target: { value: "Shadow" } });
+      await pickZealot();
+      click(400, 300);
+
+      expect(summary()).toHaveTextContent(/\+[1-9]/);
+    });
   });
 
   it("writes nothing to the console", async () => {

@@ -1,0 +1,203 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildGraph, type GraphNode, type Setup } from "./tree-allocation";
+import { useTreePlan } from "./use-tree-plan";
+
+const node = (id: number, links: number[], extra: Partial<GraphNode> = {}): GraphNode => ({
+  id,
+  kind: "small",
+  links,
+  ...extra,
+});
+// 0 (start) - 1 - 2 - 3, a blighted 4, and a branch 1 - 5.
+const graph = buildGraph([
+  node(0, [1], { classStart: [0] }),
+  node(1, [0, 2, 5]),
+  node(2, [1, 3]),
+  node(3, [2]),
+  node(4, [], { blighted: true }),
+  node(5, [1]),
+]);
+const setup: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+
+const plan = (planKey = "a", base = [0, 1], useSetup: Setup | null = setup) =>
+  renderHook(
+    (props: { planKey: string; base: number[] }) =>
+      useTreePlan({ graph, setup: useSetup, ...props }),
+    { initialProps: { planKey, base } },
+  );
+const ids = (set: ReadonlySet<number>) => [...set].sort((a, b) => a - b);
+
+beforeEach(() => localStorage.clear());
+
+describe("useTreePlan", () => {
+  it("starts from the character's nodes plus the roots, with nothing changed", () => {
+    const { result } = plan("a", [1]);
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+    expect(ids(result.current.added)).toEqual([]);
+    expect(ids(result.current.removed)).toEqual([]);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("allocates a path, and says what was added", () => {
+    const { result } = plan();
+    let outcome: ReturnType<typeof result.current.allocate> | undefined;
+    act(() => {
+      outcome = result.current.allocate(3);
+    });
+
+    expect(outcome).toEqual({ ok: true, added: [2, 3] });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+    expect(ids(result.current.added)).toEqual([2, 3]);
+    expect(result.current.points).toEqual({ main: 3, ascendancy: 0 });
+  });
+
+  it("explains a node that cannot be allocated, and changes nothing", () => {
+    const { result } = plan();
+    let outcome: ReturnType<typeof result.current.allocate> | undefined;
+    act(() => {
+      outcome = result.current.allocate(4);
+    });
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/cannot be allocated/i),
+    });
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("releases a node with what it cuts off, and shows the character's nodes that went", () => {
+    const { result } = plan("a", [1, 2, 3]);
+    let outcome: ReturnType<typeof result.current.release> | undefined;
+    act(() => {
+      outcome = result.current.release(2);
+    });
+
+    expect(outcome).toEqual({ removed: [2, 3] });
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+    expect(ids(result.current.removed)).toEqual([2, 3]);
+  });
+
+  it("undoes step by step, and resets to the character", () => {
+    const { result } = plan();
+    act(() => void result.current.allocate(3));
+    act(() => void result.current.allocate(5));
+    expect(result.current.canUndo).toBe(true);
+
+    act(() => result.current.undo());
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+
+    act(() => void result.current.allocate(5));
+    act(() => result.current.reset());
+    expect(ids(result.current.allocated)).toEqual([0, 1]);
+    act(() => result.current.undo());
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3, 5]);
+  });
+
+  it("keeps the plan for the next visit", () => {
+    const first = plan();
+    act(() => void first.result.current.allocate(3));
+    first.unmount();
+
+    const { result } = plan();
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+    expect(result.current.restarted).toBe(false);
+  });
+
+  it("starts again from the new character, and says so, when the character changes", () => {
+    const { result, rerender } = plan("a");
+    act(() => void result.current.allocate(3));
+
+    rerender({ planKey: "b", base: [1, 5] });
+
+    expect(ids(result.current.allocated)).toEqual([0, 1, 5]);
+    expect(result.current.restarted).toBe(true);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("ignores stored nodes that are not on the tree, and damaged storage", () => {
+    localStorage.setItem(
+      "poe2-tree-plan",
+      JSON.stringify({ key: "a", nodes: [1, 2, 999, "x", 1.5] }),
+    );
+    expect(ids(plan().result.current.allocated)).toEqual([0, 1, 2]);
+
+    localStorage.setItem("poe2-tree-plan", "{not json");
+    expect(ids(plan().result.current.allocated)).toEqual([0, 1]);
+  });
+
+  it("keeps the main-tree plan when only the ascendancy changes", () => {
+    const withAscendancy = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0, 2, 10]),
+      node(2, [1]),
+      node(10, [1, 11], { kind: "ascendancy-start", ascendancy: "A1" }),
+      node(11, [10], { ascendancy: "A1" }),
+    ]);
+    const none: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+    const asc: Setup = { classIndex: 0, ascendancy: "A1", roots: [0, 10] };
+    const { result, rerender } = renderHook(
+      (props: { setup: Setup }) =>
+        useTreePlan({ graph: withAscendancy, setup: props.setup, base: [], planKey: "class:X" }),
+      { initialProps: { setup: none } },
+    );
+    act(() => void result.current.allocate(2));
+    rerender({ setup: asc });
+    act(() => void result.current.allocate(11));
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 10, 11]);
+
+    rerender({ setup: none });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+  });
+
+  it("comes back through the loading key, and writes nothing while there is no setup", () => {
+    const first = plan();
+    act(() => void first.result.current.allocate(3));
+    first.unmount();
+
+    const { result, rerender } = renderHook(
+      (props: { planKey: string; setup: Setup | null }) =>
+        useTreePlan({ graph, base: [0, 1], ...props }),
+      { initialProps: { planKey: "loading", setup: null as Setup | null } },
+    );
+    expect(JSON.parse(localStorage.getItem("poe2-tree-plan") ?? "{}").nodes).toContain(3);
+    rerender({ planKey: "a", setup });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+    expect(result.current.restarted).toBe(false);
+  });
+
+  it("does not say it restarted when there was no class to plan for", () => {
+    const first = plan();
+    act(() => void first.result.current.allocate(3));
+    first.unmount();
+    const { result } = plan("class::", [], null);
+    expect(result.current.restarted).toBe(false);
+  });
+
+  it("drops stored nodes that are cut off, blighted, or not allowed", () => {
+    // 2 is cut off (1 is not stored), 4 is blighted.
+    localStorage.setItem("poe2-tree-plan", JSON.stringify({ key: "a", nodes: [3, 4, 5] }));
+    const { result } = plan("a", [], setup);
+    expect(ids(result.current.allocated)).toEqual([0]);
+  });
+
+  it("works when storage refuses to save", () => {
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    const { result } = plan();
+    act(() => void result.current.allocate(3));
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+    spy.mockRestore();
+  });
+
+  it("does nothing without a class to plan for", () => {
+    const { result } = plan("none", [], null);
+    let outcome: ReturnType<typeof result.current.allocate> | undefined;
+    act(() => {
+      outcome = result.current.allocate(1);
+    });
+    expect(outcome).toMatchObject({ ok: false });
+    expect(result.current.allocated.size).toBe(0);
+  });
+});
