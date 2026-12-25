@@ -7,12 +7,13 @@ Game data for one patch at a time, as typed TypeScript.
 - `data/<patch>/mods.json`: local mods only (stat ids starting `local_`, rollable prefixes and suffixes), with
   a text template per line and the item tags each rolls on. `isLocalLine(line, itemClass)` tells a
   weapon's own lines from global ones. Weapon classes only so far; a unique's own lines are not in it.
+- `data/<patch>/passive-tree.json`: the passive tree from GGG's own export (nodes with position, stat text, links and kind; classes with ascendancies), about 1 MB. Import it as `@poe2/data/passive-tree` (`passiveTree`, `passiveNode`, `passiveNeighbours`) so other code does not carry it. Node ids are the ones PoB2 builds list. Icons and group arcs are not included. Two things differ from PoB2's tree: its quest-reward bonus nodes are not in the export, and some ascendancies have no name yet (`name: null`). Nodes flagged `blighted` (Delirium anoint notables and Sinister sockets) have no links and cannot be allocated from the tree; `hideLinks` marks nodes whose links the game does not draw. Dropped for now: `skillOverrides`, `unlockConstraint`, multiple-choice options and the free-allocate flag. Bounds are worked out from the nodes, because the export's own are slightly too small.
 - `data/<patch>/manifest.json`: where each file came from, when, and its sha256.
 - `pnpm data:update <patch>` fetches the source again (needs network) and rewrites `data/<patch>/`.
   The raw download goes to `raw/<patch>/`, which is git-ignored.
 
 ## Source and attribution
-Base items come from the RePoE fork's PoE2 export (https://repoe-fork.github.io/poe2/, code at
+The passive tree comes from GGG's official export, https://github.com/grindinggear/poe2-skilltree-export (tag `1.0.0`). Base items and mods come from the RePoE fork's PoE2 export (https://repoe-fork.github.io/poe2/, code at
 https://github.com/repoe-fork/repoe-fork). The game data itself is © Grinding Gear Games. This
 project is not affiliated with or endorsed by Grinding Gear Games. The update script identifies
 itself with a descriptive User-Agent and fetches once per patch.

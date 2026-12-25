@@ -14,5 +14,9 @@
   "devDependencies": {
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./passive-tree": "./src/passive-tree-data.ts"
   }
 }
