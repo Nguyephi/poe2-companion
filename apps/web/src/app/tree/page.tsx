@@ -12,7 +12,7 @@ export default function TreePage() {
         it again to remove it. Drag to move and scroll to zoom.
       </PageHeading>
       {/* Wider than the rest of the site, with room left at the sides to scroll the page. */}
-      <div className="relative left-1/2 w-[max(100%,min(75rem,calc(100vw-12rem)))] -translate-x-1/2">
+      <div className="relative left-1/2 w-[max(100%,min(100rem,calc(100vw-8rem)))] -translate-x-1/2">
         <PassiveTreeViewer />
       </div>
     </>

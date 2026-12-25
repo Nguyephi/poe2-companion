@@ -18,6 +18,7 @@ import { DEFAULT_BUDGET, OptimizePanel, type Run } from "./optimize-panel";
 import { sanitize, useTreePlan, type PlanState } from "@/lib/use-tree-plan";
 import type { Character } from "@/lib/character-store";
 import type { Planner } from "@/lib/planner-store";
+import { THEMES } from "@/lib/node-theme";
 import { layoutTree } from "@/lib/tree-layout";
 import { Panel } from "./panel";
 import { TreeCanvas } from "./tree-canvas";
@@ -427,28 +428,49 @@ export function TreeWorkspace({
         </p>
       </div>
 
-      {tabBar}
-      <div id="tree-panel" role="tabpanel" aria-labelledby={tabId}>
-        <TreeCanvas
-          nodes={layout.nodes}
-          bounds={bounds}
-          allocated={allocated}
-          matches={matches}
-          selectedId={selectedId}
-          hoveredId={hoveredId}
-          focus={focus}
-          start={MIDDLE}
-          tooltip={tooltip}
-          centre={{ y: layout.top, content: centre }}
-          onHover={setHoveredId}
-          previewAdd={previewAdd}
-          previewCut={previewCut}
-          pinned={kept}
-          onSelect={(id) => {
-            setSelectedId(id);
-            if (id !== null) toggle(id);
-          }}
-        />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col">
+          {tabBar}
+          <div id="tree-panel" role="tabpanel" aria-labelledby={tabId}>
+            <TreeCanvas
+              nodes={layout.nodes}
+              bounds={bounds}
+              allocated={allocated}
+              matches={matches}
+              selectedId={selectedId}
+              hoveredId={hoveredId}
+              focus={focus}
+              start={MIDDLE}
+              tooltip={tooltip}
+              centre={{ y: layout.top, content: centre }}
+              onHover={setHoveredId}
+              previewAdd={previewAdd}
+              previewCut={previewCut}
+              pinned={kept}
+              onSelect={(id) => {
+                setSelectedId(id);
+                if (id !== null) toggle(id);
+              }}
+            />
+          </div>
+
+          <ul aria-label="Node colours" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {Object.values(THEMES).map((theme) => (
+              <li key={theme.label} className="flex items-center gap-1">
+                <span
+                  aria-hidden
+                  className="inline-block h-3 w-3 rounded-full"
+                  style={{ background: theme.colour }}
+                />
+                {theme.label}
+              </li>
+            ))}
+          </ul>
+        </div>
+        {/* From the top of the tabs to the foot of a 65vh map. */}
+        <div className="lg:max-h-[calc(65vh+2.75rem)] lg:overflow-y-auto">
+          <TreeStats rows={rows} changed={comparable ? changed : []} preview={preview} />
+        </div>
       </div>
 
       <p data-testid="plan-summary" className="font-semibold">
@@ -507,8 +529,6 @@ export function TreeWorkspace({
           onCancel={() => search?.cancel()}
         />
       )}
-
-      <TreeStats rows={rows} changed={comparable ? changed : []} preview={preview} />
 
       <section aria-label="Selected node">
         <Panel>

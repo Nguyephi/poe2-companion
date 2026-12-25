@@ -21,14 +21,36 @@ const matches = (text: string, query: string) => {
   return words.every((word) => text.toLowerCase().includes(word));
 };
 
-export function Changes({ rows, label }: { rows: readonly StatChange[]; label: string }) {
+/** Green for more, red for less; neither when a row did both or only its count changed. */
+function tone(row: StatChange) {
+  const up = row.change.some((n) => n > 0) || (row.change.length === 0 && row.status === "added");
+  const down =
+    row.change.some((n) => n < 0) || (row.change.length === 0 && row.status === "removed");
+  return up === down ? "text-gold" : up ? "text-better" : "text-worse";
+}
+
+export function Changes({
+  rows,
+  label,
+  before,
+}: {
+  rows: readonly StatChange[];
+  label: string;
+  /** The totals as they are, to show what each row was. */
+  before?: readonly StatRow[];
+}) {
+  const was = new Map(before?.map((row) => [row.key, row.text]));
   return (
     <ul aria-label={label} className="flex flex-col gap-1 text-sm">
-      {rows.map((row) => (
-        <li key={row.key}>
-          {row.text} <span className="text-gold">({change(row)})</span>
-        </li>
-      ))}
+      {rows.map((row) => {
+        const old = was.get(row.key);
+        return (
+          <li key={row.key}>
+            <span>{row.text}</span> <span className={tone(row)}>({change(row)})</span>
+            {old && old !== row.text && <span className="block text-muted">now: {old}</span>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -66,7 +88,7 @@ export function TreeStats(props: {
         {props.preview && props.preview.length > 0 && (
           <div className="mb-3">
             <h3 className="font-semibold">If you click this node</h3>
-            <Changes rows={props.preview} label="If you click this node" />
+            <Changes rows={props.preview} label="If you click this node" before={props.rows} />
           </div>
         )}
 
@@ -93,7 +115,7 @@ export function TreeStats(props: {
             tabIndex={0}
             role="group"
             aria-label="Stat totals"
-            className="flex max-h-96 flex-col gap-3 overflow-y-auto"
+            className="flex max-h-96 flex-col gap-3 overflow-y-auto lg:max-h-none lg:overflow-visible"
           >
             {groups.map((group) => (
               <div key={group}>

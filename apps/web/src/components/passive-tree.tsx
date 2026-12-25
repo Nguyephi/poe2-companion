@@ -130,10 +130,7 @@ function Tabs({
       : null;
 
   const bar = (
-    <div
-      data-testid="tree-tabs"
-      className="-mb-4 flex flex-wrap items-end gap-1 border-b border-line"
-    >
+    <div data-testid="tree-tabs" className="flex flex-wrap items-end gap-1 border-b border-line">
       <div
         role="tablist"
         aria-label="Trees"

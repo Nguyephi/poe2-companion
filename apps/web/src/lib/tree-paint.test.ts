@@ -173,6 +173,19 @@ describe("paintTree", () => {
     expect(count(kept.calls, "strokeRect")).toBe(count(plain.calls, "strokeRect") + 1);
   });
 
+  it("colours a node by what it gives, and keeps a gold frame on allocated ones", () => {
+    const all = [node(1, 0, 0, { stats: ["15% increased Fire Damage"] })];
+    const one = { ...base, nodes: all, byId: new Map(all.map((n) => [n.id, n])) };
+    const plain = recorder();
+    paintTree(plain.ctx, one);
+    const mine = recorder();
+    paintTree(mine.ctx, { ...one, allocated: new Set([1]) });
+    const fills = (r: ReturnType<typeof recorder>) =>
+      r.calls.filter((c) => c.op === "fill").map((c) => c.fill);
+    expect(fills(plain)).toContain("#e8743b");
+    expect(fills(mine)).toEqual(expect.arrayContaining(["#cba75e", "#e8743b"]));
+  });
+
   it("outlines the selected and the hovered node", () => {
     const none = recorder();
     paintTree(none.ctx, base);

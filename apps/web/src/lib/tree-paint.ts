@@ -1,5 +1,6 @@
 import { visibleBounds, type Size, type View } from "./tree-view";
 import type { SearchKind } from "./tree-search";
+import { THEMES, themeOf } from "./node-theme";
 
 /** What painting needs of a node. */
 export interface PaintNode {
@@ -10,6 +11,8 @@ export interface PaintNode {
   y: number;
   links: readonly number[];
   hideLinks?: boolean;
+  /** The node's text, which decides its colour. */
+  stats?: readonly string[];
 }
 
 export interface PaintState {
@@ -35,10 +38,13 @@ export interface PaintState {
   pinned?: ReadonlySet<number>;
 }
 
-// Our own palette, as in globals.css. Shape and size carry the kind; colour only adds to it.
+// Our own palette, after the look of the game's tree. Shape and size carry the kind; a node's
+// colour says what it gives, and the legend and its text say the same.
 const GOLD = "#cba75e";
-const NODE = "#8a8577";
-const LINK = "#4a402c";
+const NODE = "#3a3428";
+const RIM = "#7d6a42";
+const SOCKET = "#4fbfa8";
+const LINK = "#5a4b2e";
 const TEXT = "#ece8df";
 const MATCH = "#6fcf7f";
 const CUT = "#ee6a5f";
@@ -90,7 +96,7 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const searching = matches !== null;
 
   // Links: one batch dim, one lit (both ends allocated). Each is drawn once, from the lower id.
-  ctx.lineWidth = 1;
+  ctx.lineWidth = Math.max(8 * view.scale, 1);
   ctx.globalAlpha = searching ? 0.3 : 1;
   ctx.strokeStyle = LINK;
   ctx.beginPath();
@@ -111,7 +117,7 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   ctx.globalAlpha = 1;
   if (lit.length > 0) {
     ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(16 * view.scale, 2.5);
     ctx.beginPath();
     for (const [a, b] of lit) {
       ctx.moveTo(sx(a), sy(a));
@@ -138,23 +144,47 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
     [found, TEXT, 1],
   ] as const) {
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = fill;
     for (const n of layer) {
-      shape(ctx, n.kind, sx(n), sy(n), radius(n));
+      const x = sx(n);
+      const y = sy(n);
+      const r = radius(n);
+      // The frame: dark in bronze until allocated, then gold.
+      ctx.fillStyle = fill;
+      shape(ctx, n.kind, x, y, r);
       ctx.fill();
+      if (layer === plain) {
+        ctx.strokeStyle = RIM;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      // The bigger kinds get a second rim, as their frames are heavier in the game.
+      if (r > 5 && (n.kind === "notable" || n.kind === "keystone")) {
+        ctx.strokeStyle = fill === NODE ? RIM : fill;
+        ctx.lineWidth = n.kind === "keystone" ? 2 : 1;
+        shape(ctx, n.kind, x, y, r * 1.22);
+        ctx.stroke();
+      }
+      // The centre carries the colour of what the node gives.
+      const theme = themeOf(n.stats ?? []);
+      const core = n.kind === "socket" ? SOCKET : THEMES[theme].colour;
+      ctx.globalAlpha = layer === plain ? alpha * 0.75 : alpha;
+      ctx.fillStyle = core;
+      shape(ctx, n.kind, x, y, r * 0.6);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
       // Allocated nodes get a ring as well, so gold is not the only sign.
       if (layer === mine) {
         ctx.strokeStyle = GOLD;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(sx(n), sy(n), radius(n) + 3, 0, Math.PI * 2);
+        ctx.arc(x, y, r + 3, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // A hollow ring marks a socket, whatever its colour.
+      // A hole marks a socket, whatever its colour.
       if (n.kind === "socket") {
-        ctx.strokeStyle = fill === NODE ? TEXT : "#0d0e11";
-        ctx.lineWidth = 1;
-        ctx.stroke();
+        ctx.fillStyle = "#0d0e11";
+        shape(ctx, n.kind, x, y, r * 0.3);
+        ctx.fill();
       }
     }
   }
