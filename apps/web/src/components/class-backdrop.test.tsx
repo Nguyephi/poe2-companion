@@ -47,6 +47,19 @@ describe("class backdrop", () => {
     expect(picture()).toBeUndefined();
   });
 
+  it("takes a new choice even when the browser cannot save it over the old one", () => {
+    show();
+    choose("Druid");
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    choose("Monk");
+    full.mockRestore();
+    expect(screen.getByLabelText("Class shown")).toHaveValue("Monk");
+    choose("Witch");
+    expect(picture()).toContain("background-witch");
+  });
+
   it("is not on the Build Planner, which has the portrait itself", () => {
     path.current = "/tree";
     show();

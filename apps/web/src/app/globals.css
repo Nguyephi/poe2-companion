@@ -174,9 +174,22 @@
     width: max(100vh, min(100vw, 150vh));
     aspect-ratio: 1;
     translate: -50% -50%;
-    opacity: 0.2;
+    opacity: 0.16;
     mask-image: radial-gradient(closest-side, #000 45%, transparent);
     animation: backdrop 900ms ease-out;
+  }
+  /* Beside the column of panels where there is room, or they would hide it; stronger there, since
+     it fades out before it reaches the text. */
+  @media (min-width: 72rem) {
+    .class-backdrop {
+      left: 82%;
+      width: max(110vh, 60vw);
+      opacity: 0.32;
+      mask-image:
+        radial-gradient(closest-side, #000 45%, transparent),
+        linear-gradient(90deg, transparent 22%, #000 55%);
+      mask-composite: intersect;
+    }
   }
   @keyframes backdrop {
     from {
