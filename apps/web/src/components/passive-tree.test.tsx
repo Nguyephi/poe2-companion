@@ -528,8 +528,13 @@ describe("Passive tree viewer", () => {
     };
     openDrawer();
     fireEvent.click(within(drawer()).getByRole("button", { name: "Edit Planner 1" }));
-    escape(within(drawer()).getByRole("button", { name: "Cancel" }));
+    // A browser lets React take the button away before the drawer's listener runs.
+    const cancel = within(drawer()).getByRole("button", { name: "Cancel" });
+    const gone = vi.spyOn(HTMLElement.prototype, "contains").mockReturnValue(false);
+    escape(cancel);
+    gone.mockRestore();
     expect(within(drawer()).queryByLabelText("Name")).not.toBeInTheDocument();
+    expect(drawer()).toBeInTheDocument();
 
     fireEvent.keyDown(screen.getByRole("tab", { name: "Planner 1" }), { key: "F2" });
     escape(screen.getByLabelText(/^New name for/));
