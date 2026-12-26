@@ -301,6 +301,66 @@ describe("Passive tree viewer", () => {
       expect(notice()).toHaveTextContent(/Undid/);
     });
 
+    describe("the stats panel", () => {
+      const panel = () => screen.getByRole("region", { name: "Stats from the tree" });
+
+      it("says the numbers are the tree's own, and that nothing is allocated yet", async () => {
+        show();
+        await search();
+        expect(panel()).toHaveTextContent(/gear, level and skills are not included/i);
+        expect(panel()).toHaveTextContent("No stats from the allocated nodes.");
+      });
+
+      it("adds up the character's nodes, and shows what the plan changed", async () => {
+        storeSampleCharacter();
+        show();
+        await pickZealot();
+        expect(
+          within(panel()).queryByText(/Changed against your character/),
+        ).not.toBeInTheDocument();
+        expect(within(panel()).getAllByRole("listitem").length).toBeGreaterThan(5);
+
+        click(400, 300);
+
+        const changed = within(panel()).getByRole("list", {
+          name: "Changed against your character",
+        });
+        expect(within(changed).getAllByRole("listitem").length).toBeGreaterThan(0);
+        expect(changed).toHaveTextContent(/[+-]\d/);
+      });
+
+      it("filters the stats by words, and says when none match", async () => {
+        storeSampleCharacter();
+        show();
+        await search();
+        const filter = within(panel()).getByLabelText("Filter stats");
+        fireEvent.change(filter, { target: { value: "nothing like this xyz" } });
+        expect(panel()).toHaveTextContent("No stats match.");
+
+        fireEvent.change(filter, { target: { value: "increased" } });
+        expect(panel()).not.toHaveTextContent("No stats match.");
+      });
+
+      it("shows the preview for a selected node too, and drops it when nothing is chosen", async () => {
+        storeSampleCharacter();
+        show();
+        await pickZealot();
+        const list = within(panel()).getByRole("list", { name: "If you click this node" });
+        expect(list).toHaveTextContent(/\(\+\d|\(gained\)/);
+        expect(list).not.toHaveTextContent("()");
+      });
+
+      it("tells what the hovered node would change", async () => {
+        storeSampleCharacter();
+        show();
+        await pickZealot();
+        fireEvent.pointerMove(map(), { clientX: 402, clientY: 301 });
+        expect(
+          within(panel()).getByRole("list", { name: "If you click this node" }),
+        ).toBeInTheDocument();
+      });
+    });
+
     it("undoes and resets", async () => {
       storeSampleCharacter();
       show();

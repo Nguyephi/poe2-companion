@@ -11,6 +11,8 @@ import {
   release,
   setupFor,
 } from "@/lib/tree-allocation";
+import { compareTallies, tally } from "@poe2/engine";
+import { TreeStats } from "./tree-stats";
 import { useTreePlan } from "@/lib/use-tree-plan";
 import { useCharacter } from "./character-provider";
 import { Panel } from "./panel";
@@ -70,6 +72,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   const characterIds = useMemo(() => character?.build.passiveNodeIds ?? [], [character]);
   const characterSet = useMemo(() => new Set(characterIds), [characterIds]);
   const graph = useMemo(() => buildGraph(tree?.nodes ?? []), [tree]);
+  const byId = useMemo(() => new Map(tree?.nodes.map((n) => [n.id, n])), [tree]);
   const className = character?.build.className ?? (chosenClass || null);
   const ownClass = Boolean(character?.build.className);
   const ascendancyName = ownClass
@@ -93,6 +96,9 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         : `class:${className ?? ""}`,
   });
   const allocated = plan.allocated;
+  const rows = useMemo(() => tally(statsOf(byId, allocated)), [byId, allocated]);
+  const characterRows = useMemo(() => tally(statsOf(byId, characterSet)), [byId, characterSet]);
+  const changed = useMemo(() => compareTallies(rows, characterRows), [rows, characterRows]);
   const previewAdd = useMemo(() => {
     if (!setup || hoveredId === null || allocated.has(hoveredId)) return undefined;
     return new Set(pathTo(graph, allocated, setup, hoveredId) ?? []);
@@ -101,6 +107,19 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
     if (!setup || hoveredId === null || !allocated.has(hoveredId)) return undefined;
     return new Set(release(graph, allocated, setup, hoveredId).removed);
   }, [graph, setup, allocated, hoveredId]);
+
+  // What clicking the hovered node would do to the numbers.
+  // The hovered node, or the selected one, so it works from the keyboard too.
+  const previewId = hoveredId ?? selectedId;
+  const preview = useMemo(() => {
+    if (!setup || previewId === null) return null;
+    const add = allocated.has(previewId) ? [] : (pathTo(graph, allocated, setup, previewId) ?? []);
+    const cut = allocated.has(previewId) ? release(graph, allocated, setup, previewId).removed : [];
+    if (add.length === 0 && cut.length === 0) return null;
+    const after = new Set([...allocated, ...add]);
+    for (const id of cut) after.delete(id);
+    return compareTallies(tally(statsOf(byId, after)), rows);
+  }, [byId, graph, setup, allocated, previewId, rows]);
 
   /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
   const toggle = (id: number) => {
@@ -124,7 +143,6 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
     () => (query.trim() ? new Set(found.map((n) => n.id)) : null),
     [found, query],
   );
-  const byId = useMemo(() => new Map(tree?.nodes.map((n) => [n.id, n])), [tree]);
   const classChoice = tree?.classes.find((c) => c.name === chosenClass);
   const onMap = useMemo(
     () => [...characterSet].filter((id) => byId.has(id)).length,
@@ -320,6 +338,8 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         )}
       </p>
 
+      <TreeStats rows={rows} changed={setup && character ? changed : []} preview={preview} />
+
       <section aria-label="Selected node">
         <Panel>
           {shown ? (
@@ -394,6 +414,9 @@ function refundText(graph: ReturnType<typeof buildGraph>, ids: readonly number[]
   ];
   return parts.join(" and ");
 }
+
+const statsOf = (byId: ReadonlyMap<number, { stats: readonly string[] }>, ids: Iterable<number>) =>
+  [...ids].flatMap((id) => byId.get(id)?.stats ?? []);
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

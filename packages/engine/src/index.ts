@@ -27,3 +27,15 @@ export {
   type WeaponLine,
   type WeaponStats,
 } from "./weapon-stats";
+
+export {
+  compareTallies,
+  groupOf,
+  parseStatLine,
+  tally,
+  type ParsedStat,
+  type StatChange,
+  type StatGroup,
+  type StatKind,
+  type StatRow,
+} from "./stat-tally";
