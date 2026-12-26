@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGraph,
   connectedFromRoots,
+  missingUnlocks,
   notAllocatableBecause,
   pathTo,
   pointsUsed,
@@ -147,6 +148,61 @@ describe("connectedFromRoots", () => {
     expect(sorted(connectedFromRoots(graph, new Set([0, 1, 2, 5, 10]), setup))).toEqual([
       0, 1, 2, 10,
     ]);
+  });
+});
+
+describe("locked branches", () => {
+  it("keeps a locked node and what hangs together with it, and removes the rest", () => {
+    // 1-2-3-7: without 2, the locked 3 keeps 7; 4 stays joined by way of 1.
+    const { allocated, removed } = release(
+      graph,
+      new Set([0, 1, 2, 3, 4, 7]),
+      setup,
+      2,
+      new Set([3]),
+    );
+    expect(sorted(allocated)).toEqual([0, 1, 3, 4, 7, 10]);
+    expect(removed).toEqual([2]);
+  });
+
+  it("does not remove a locked node", () => {
+    expect(release(graph, new Set([0, 1, 2]), setup, 2, new Set([2])).removed).toEqual([]);
+  });
+
+  it("finds the cheapest way to join a branch, not paying for what is allocated", () => {
+    // 3 and 5 are allocated but cut off: 4 joins 5, and with it 3.
+    expect(pathTo(graph, new Set([0, 1, 3, 5]), setup, 5)).toEqual([4]);
+    expect(pathTo(graph, new Set([0, 1, 3, 5]), setup, 7)).toEqual([2, 7]);
+  });
+});
+
+describe("nodes with conditions", () => {
+  const gated = buildGraph([
+    node(0, [1, 5], { classStart: [0] }),
+    node(1, [0, 2]),
+    node(2, [1, 3], { unlock: { nodes: [5] } }),
+    node(3, [2]),
+    node(4, [0], { unlock: { nodes: [5], ascendancy: "Druid1" } }),
+    node(5, [0]),
+    node(6, [0, 7], { kind: "mastery" }),
+    node(7, [6]),
+  ]);
+  const plain: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+
+  it("goes through a node only once what unlocks it is allocated", () => {
+    expect(pathTo(gated, new Set([0]), plain, 3)).toBeNull();
+    expect(missingUnlocks(gated, new Set([0]), 2)).toEqual([5]);
+    expect(pathTo(gated, new Set([0, 5]), plain, 3)).toEqual([1, 2, 3]);
+  });
+
+  it("removes what a node unlocked together with it", () => {
+    expect(release(gated, new Set([0, 1, 2, 3, 5]), plain, 5).removed).toEqual([2, 3, 5]);
+  });
+
+  it("does not allocate another ascendancy's hidden nodes, nor masteries, nor pass them", () => {
+    expect(notAllocatableBecause(gated, plain, 4)).toMatch(/ascendancy/);
+    expect(notAllocatableBecause(gated, plain, 6)).toMatch(/cannot be allocated/);
+    expect(pathTo(gated, new Set([0]), plain, 7)).toBeNull();
   });
 });
 

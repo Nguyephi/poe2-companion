@@ -1,20 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PassiveTree } from "@poe2/data/passive-tree";
 import { optimizeInWorker, type Optimize } from "@/lib/optimize-client";
 import {
   addPlanner,
   loadPlanners,
+  MAX_NAME,
   MAX_PLANNERS,
+  nameOf,
+  nextId,
+  planKeyOf,
   removePlanner,
+  renamePlanner,
   savePlanners,
   type Planner,
 } from "@/lib/planner-store";
+import { savePlan } from "@/lib/use-tree-plan";
 import { useCharacter } from "./character-provider";
 import { Panel } from "./panel";
-import { TreeWorkspace, type Tab } from "./tree-workspace";
+import { TreeWorkspace, type Memory, type Snapshot, type Tab } from "./tree-workspace";
 
 /** Must keep its identity between renders: a new function loads the tree again. */
 type Loader = () => Promise<{ passiveTree: PassiveTree }>;
@@ -82,7 +88,11 @@ function Tabs({
   const [active, setChosen] = useState(() =>
     character ? CHARACTER : tabOf(planners[0] as Planner),
   );
-  const [memory] = useState(() => ({ plans: new Map(), pins: new Map() }));
+  const [plans] = useState<Memory>(() => new Map());
+  const [withGear, setWithGear] = useState(false);
+  /** A tab waiting for its name before it is made: empty, or holding a copy of a tree. */
+  const [naming, setNaming] = useState<{ copy: Snapshot | null } | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
   /** The planner waiting for a second click before it is deleted. */
   const [deleting, setDeleting] = useState<number | null>(null);
   const planner = planners.find((p) => tabOf(p) === active);
@@ -90,10 +100,7 @@ function Tabs({
 
   /** A number may be used again: what was held for it goes. */
   const forget = (id: number) => {
-    for (const key of memory.plans.keys()) {
-      if (key.startsWith(`planner:${id}:`)) memory.plans.delete(key);
-    }
-    memory.pins.delete(String(id));
+    for (const key of plans.keys()) if (key.startsWith(planKeyOf(id, ""))) plans.delete(key);
   };
   const keep = (list: Planner[]) => {
     setPlanners(list);
@@ -121,6 +128,20 @@ function Tabs({
     open(tabOf(planner && planner.id !== id ? planner : (list[0] as Planner)));
   };
 
+  const create = (name: string) => {
+    const copy = naming?.copy ?? null;
+    const list = addPlanner(planners, { ...copy, name });
+    const made = list.at(-1) as Planner;
+    if (copy) savePlan(planKeyOf(made.id, copy.className), copy.nodes, copy.locked);
+    setNaming(null);
+    keep(list);
+    open(tabOf(made));
+  };
+  const rename = (id: number, name: string) => {
+    keep(renamePlanner(planners, id, name));
+    setRenaming(null);
+  };
+
   const tab: Tab | null = planner
     ? {
         kind: "planner",
@@ -133,6 +154,15 @@ function Tabs({
 
   const bar = (
     <div data-testid="tree-tabs" className="flex flex-wrap items-end gap-1 border-b border-line">
+      {naming && (
+        <NameForm
+          key={naming.copy ? "copy" : "new"}
+          copy={naming.copy !== null}
+          suggestion={naming.copy?.name ?? `Planner ${nextId(planners)}`}
+          onCreate={create}
+          onCancel={() => setNaming(null)}
+        />
+      )}
       <div
         role="tablist"
         aria-label="Trees"
@@ -153,7 +183,7 @@ function Tabs({
       >
         {ids.map((id) => {
           const own = planners.find((p) => tabOf(p) === id);
-          const name = own ? `Planner ${own.id}` : "My character";
+          const name = own ? nameOf(own) : "My character";
           const on = id === active;
           return (
             <div
@@ -161,6 +191,23 @@ function Tabs({
               role="presentation"
               className={`flex items-center border border-b-0 ${on ? "border-gold" : "border-line"}`}
             >
+              {own && renaming === own.id && (
+                <input
+                  autoFocus
+                  aria-label={`New name for ${name}`}
+                  defaultValue={name}
+                  maxLength={MAX_NAME}
+                  className="w-40 border border-gold bg-background px-2 py-1"
+                  onFocus={(event) => event.target.select()}
+                  onBlur={(event) => rename(own.id, event.target.value)}
+                  onKeyDown={(event) => {
+                    // The arrow keys move in the text here, not between tabs.
+                    event.stopPropagation();
+                    if (event.key === "Enter") rename(own.id, event.currentTarget.value);
+                    if (event.key === "Escape") setRenaming(null);
+                  }}
+                />
+              )}
               <button
                 id={`tab-${id}`}
                 type="button"
@@ -168,8 +215,14 @@ function Tabs({
                 aria-selected={on}
                 aria-controls="tree-panel"
                 tabIndex={on ? 0 : -1}
-                className={`px-4 py-2 ${on ? "font-semibold text-gold" : "text-muted"}`}
+                hidden={own !== undefined && renaming === own.id}
+                title={own ? "Double-click or press F2 to rename" : undefined}
+                className={`px-3 py-1.5 ${on ? "font-semibold text-gold" : "text-muted"}`}
                 onClick={() => open(id)}
+                onDoubleClick={() => own && setRenaming(own.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "F2" && own) setRenaming(own.id);
+                }}
               >
                 {name}
               </button>
@@ -192,15 +245,11 @@ function Tabs({
       </div>
       <button
         type="button"
-        className="border border-b-0 border-line px-4 py-2 text-gold hover:border-gold"
+        className="border border-b-0 border-line px-3 py-1.5 text-gold hover:border-gold"
         aria-label="New planner"
         title="New planner"
         disabled={planners.length >= MAX_PLANNERS}
-        onClick={() => {
-          const list = addPlanner(planners);
-          keep(list);
-          open(tabOf(list.at(-1) as Planner));
-        }}
+        onClick={() => setNaming({ copy: null })}
       >
         +
       </button>
@@ -215,7 +264,10 @@ function Tabs({
       tabBar={bar}
       character={character}
       optimize={optimize}
-      memory={memory}
+      plans={plans}
+      withGear={withGear}
+      onWithGear={setWithGear}
+      onSaveAs={planners.length < MAX_PLANNERS ? (copy) => setNaming({ copy }) : null}
     />
   ) : (
     <div className="flex flex-col gap-4">
@@ -232,6 +284,46 @@ function Tabs({
         </Panel>
       </div>
     </div>
+  );
+}
+
+/** Asks what to call a new tab: nothing is made until it is confirmed. */
+function NameForm(props: {
+  copy: boolean;
+  suggestion: string;
+  onCreate(name: string): void;
+  onCancel(): void;
+}) {
+  const id = useId();
+  const [name, setName] = useState(props.suggestion);
+  return (
+    <form
+      aria-label={props.copy ? "Save as a new tab" : "New tab"}
+      className="mb-1 flex w-full flex-wrap items-center gap-2 border border-gold bg-surface p-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) props.onCreate(name);
+      }}
+      onKeyDown={(event) => event.key === "Escape" && props.onCancel()}
+    >
+      <label htmlFor={id}>{props.copy ? "Save this tree as" : "Name the new tab"}</label>
+      <input
+        id={id}
+        autoFocus
+        value={name}
+        maxLength={MAX_NAME}
+        autoComplete="off"
+        className="w-60 border border-line bg-background p-1"
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <button type="submit" className="btn" disabled={!name.trim()}>
+        {props.copy ? "Save tab" : "Create tab"}
+      </button>
+      <button type="button" className="btn btn-quiet" onClick={props.onCancel}>
+        Cancel
+      </button>
+    </form>
   );
 }
 

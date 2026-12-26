@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import type { StatChange, StatGroup, StatRow } from "@poe2/engine";
+import { matchesQuery } from "@/lib/tree-search";
 import { Panel } from "./panel";
 
 const sign = (n: number) => `${n < 0 ? "-" : "+"}${Math.round(Math.abs(n) * 100) / 100}`;
@@ -14,12 +15,6 @@ const change = (row: StatChange) =>
       : row.status === "removed"
         ? "lost"
         : "count changed";
-
-/** Every word must be in the text, as in the node search. */
-const matches = (text: string, query: string) => {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return words.every((word) => text.toLowerCase().includes(word));
-};
 
 /** Green for more, red for less; neither when a row did both or only its count changed. */
 function tone(row: StatChange) {
@@ -62,21 +57,40 @@ export function TreeStats(props: {
   changed: readonly StatChange[];
   /** What clicking the hovered node would change; null when nothing is hovered. */
   preview: readonly StatChange[] | null;
+  /** The character's gear: whether its lines are in `rows`, and how many could not be counted. */
+  gear?: { on: boolean; left: number; onChange(on: boolean): void };
 }) {
   const filterId = useId();
   const headingId = useId();
   const [query, setQuery] = useState("");
-  const shown = props.rows.filter((row) => matches(row.text, query));
+  const shown = props.rows.filter((row) => matchesQuery(row.text, query));
   const groups = [...new Set(shown.map((row) => row.group))] as StatGroup[];
 
   return (
     <section aria-labelledby={headingId}>
       <Panel>
         <h2 id={headingId} className="text-xl font-semibold text-gold">
-          Stats from the tree
+          {props.gear?.on ? "Stats from the tree and gear" : "Stats from the tree"}
         </h2>
+        {props.gear && (
+          <div role="group" aria-label="What to add up" className="my-2 flex">
+            {([false, true] as const).map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                aria-pressed={props.gear?.on === on}
+                className={`flex-1 border px-2 py-1 text-sm ${props.gear?.on === on ? "border-gold font-semibold text-gold" : "border-line text-muted hover:border-gold"}`}
+                onClick={() => props.gear?.onChange(on)}
+              >
+                {on ? "With my gear" : "Tree only"}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="mb-2 text-sm text-muted">
-          Added up from the allocated nodes. Gear, level and skills are not included.
+          {props.gear?.on
+            ? `Added up from the allocated nodes and your character's equipped gear. Flasks, charms, jewels, level and skills are not included${props.gear.left > 0 ? `, nor ${props.gear.left} gear ${props.gear.left === 1 ? "line" : "lines"} that only change the item itself or need a bond` : ""}.`
+            : "Added up from the allocated nodes. Gear, level and skills are not included."}
         </p>
 
         {props.changed.length > 0 && (
@@ -102,7 +116,7 @@ export function TreeStats(props: {
           onChange={(event) => setQuery(event.target.value)}
           autoComplete="off"
           spellCheck={false}
-          placeholder="For example: attack speed, elemental"
+          placeholder="For example: life, attack speed"
           className="mb-3 w-full border border-line bg-background p-2"
         />
 

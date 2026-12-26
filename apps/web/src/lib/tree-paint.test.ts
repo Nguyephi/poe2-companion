@@ -3,13 +3,25 @@ import { paintTree, type PaintNode } from "./tree-paint";
 
 /** A 2D context that only writes down what it was asked to draw. */
 function recorder() {
-  const calls: { op: string; fill?: unknown; stroke?: unknown; args: unknown[] }[] = [];
+  const calls: {
+    op: string;
+    fill?: unknown;
+    stroke?: unknown;
+    alpha?: unknown;
+    args: unknown[];
+  }[] = [];
   const state: Record<string, unknown> = {};
   const ctx = new Proxy(state, {
     get(target, key: string) {
       if (key in target) return target[key];
       return (...args: unknown[]) => {
-        calls.push({ op: key, fill: target.fillStyle, stroke: target.strokeStyle, args });
+        calls.push({
+          op: key,
+          fill: target.fillStyle,
+          stroke: target.strokeStyle,
+          alpha: target.globalAlpha,
+          args,
+        });
       };
     },
     set(target, key: string, value) {
@@ -81,24 +93,24 @@ describe("paintTree", () => {
 
     const strokes = (r: ReturnType<typeof recorder>) =>
       r.calls.filter((c) => c.op === "stroke").map((c) => c.stroke);
-    expect(new Set(strokes(lit)).size).toBeGreaterThan(new Set(strokes(plain)).size);
+    expect(strokes(lit)[0]).toBe("#cba75e");
+    expect(strokes(plain)).not.toContain("#cba75e");
     expect(lit.calls.some((c) => c.op === "fill" && c.fill === "#cba75e")).toBe(true);
     expect(plain.calls.some((c) => c.op === "fill" && c.fill === "#cba75e")).toBe(false);
   });
 
-  it("rings matching nodes while searching, and writes their names when zoomed in", () => {
+  it("rings matching nodes while searching, and never writes names over the map", () => {
     const quiet = recorder();
     paintTree(quiet.ctx, { ...base, matches: new Set<number>() });
     const found = recorder();
     paintTree(found.ctx, { ...base, matches: new Set([1]), view: { x: 100, y: 100, scale: 0.5 } });
 
-    // Scale 0.5: a small node is 13 px across, its ring 5 px wider, in the match colour.
+    // Scale 0.5: a small node's radius is 21 px, its ring 5 px wider, in the match colour.
     expect(
-      found.calls.some((c) => c.op === "arc" && c.args[2] === 18 && c.stroke === "#6fcf7f"),
+      found.calls.some((c) => c.op === "arc" && c.args[2] === 26 && c.stroke === "#6fcf7f"),
     ).toBe(true);
     expect(quiet.calls.some((c) => c.op === "arc" && c.stroke === "#6fcf7f")).toBe(false);
-    expect(found.calls.some((c) => c.op === "fillText" && c.args[0] === "Node 1")).toBe(true);
-    expect(quiet.calls.some((c) => c.op === "fillText")).toBe(false);
+    expect(found.calls.some((c) => c.op === "fillText")).toBe(false);
   });
 
   it("rings an allocated node too, so gold is not the only sign", () => {
@@ -109,23 +121,6 @@ describe("paintTree", () => {
     expect(count(mine.calls, "stroke")).toBeGreaterThan(count(plain.calls, "stroke") - 1);
     expect(mine.calls.some((c) => c.op === "arc" && c.stroke === "#cba75e")).toBe(true);
     expect(plain.calls.some((c) => c.op === "arc" && c.stroke === "#cba75e")).toBe(false);
-  });
-
-  it("names the matches before the notables, so a crowded map keeps them", () => {
-    const crowd = Array.from({ length: 100 }, (_, i) =>
-      node(100 + i, i, 0, { kind: "notable", name: `Notable ${i}` }),
-    );
-    const all = [node(1, 0, 0, { name: "Wanted" }), ...crowd];
-    const { ctx, calls } = recorder();
-    paintTree(ctx, {
-      ...base,
-      nodes: all,
-      byId: new Map(all.map((n) => [n.id, n])),
-      matches: new Set([1]),
-      view: { x: 100, y: 100, scale: 0.5 },
-    });
-    expect(calls.some((c) => c.op === "fillText" && c.args[0] === "Wanted")).toBe(true);
-    expect(calls.filter((c) => c.op === "fillText").length).toBeLessThanOrEqual(80);
   });
 
   it("marks what the plan added with a ring and a plus, so colour is not the only sign", () => {
@@ -165,11 +160,11 @@ describe("paintTree", () => {
     expect(preview.calls.some((c) => c.op === "arc" && c.stroke === "#ee6a5f")).toBe(true);
   });
 
-  it("marks a node the user keeps with a square, so it is not told by colour", () => {
+  it("marks a locked node with a padlock, so it is not told by colour", () => {
     const plain = recorder();
     paintTree(plain.ctx, { ...base, allocated: new Set([1]) });
     const kept = recorder();
-    paintTree(kept.ctx, { ...base, allocated: new Set([1]), pinned: new Set([1]) });
+    paintTree(kept.ctx, { ...base, allocated: new Set([1]), locked: new Set([1]) });
     expect(count(kept.calls, "strokeRect")).toBe(count(plain.calls, "strokeRect") + 1);
   });
 
@@ -184,6 +179,88 @@ describe("paintTree", () => {
       r.calls.filter((c) => c.op === "fill").map((c) => c.fill);
     expect(fills(plain)).toContain("#e8743b");
     expect(fills(mine)).toEqual(expect.arrayContaining(["#cba75e", "#e8743b"]));
+  });
+
+  it("draws a curved link as the short arc around its middle", () => {
+    const pair = [
+      node(1, 100, 0, { links: [2], curves: [[2, 0, 0]] }),
+      node(2, 0, 100, { links: [1] }),
+    ];
+    const { ctx, calls } = recorder();
+    paintTree(ctx, { ...base, nodes: pair, byId: new Map(pair.map((n) => [n.id, n])) });
+    const arc = calls.find((c) => c.op === "arc" && c.args.length === 6);
+    expect(arc?.args.slice(0, 3)).toEqual([100, 100, 100]);
+    expect(arc?.args[3]).toBeCloseTo(0);
+    expect(arc?.args[4]).toBeCloseTo(Math.PI / 2);
+    expect(arc?.args[5]).toBe(false);
+    expect(count(calls, "lineTo")).toBe(0);
+  });
+
+  it("draws a link when only its other end is on screen", () => {
+    const pair = [node(1, 5000, 0, { links: [2] }), node(2, 0, 0, { links: [1] })];
+    const { ctx, calls } = recorder();
+    paintTree(ctx, { ...base, nodes: pair, byId: new Map(pair.map((n) => [n.id, n])) });
+    expect(count(calls, "lineTo")).toBe(1);
+  });
+
+  describe("with the game's pictures", () => {
+    const sheet = (name: string) => ({ name }) as unknown as CanvasImageSource;
+    const at = [0, 0, 10, 10] as const;
+    const art = {
+      sprites: {
+        skills: { "normal:life": at },
+        frame: {
+          PSSkillFrame: [1, 0, 10, 10],
+          PSSkillFrameHighlighted: [2, 0, 10, 10],
+          PSSkillFrameActive: [3, 0, 10, 10],
+        },
+        "mastery-effect-active": { Glow: at },
+      },
+      sheets: Object.fromEntries(
+        ["skills", "skills-disabled", "frame", "mastery-effect-active"].map((name) => [
+          name,
+          sheet(name),
+        ]),
+      ),
+    } as const;
+    const all = [
+      node(1, 0, 0, { links: [2], icon: "life" }),
+      node(2, 100, 0, { links: [1, 3, 5], icon: "life" }),
+      node(3, 200, 0, { links: [2], icon: "life" }),
+      node(5, 100, 50, { kind: "mastery", links: [2], effect: "Glow" }),
+    ];
+    const drawn = (allocated: number[]) => {
+      const { ctx, calls } = recorder();
+      paintTree(ctx, {
+        ...base,
+        nodes: all,
+        byId: new Map(all.map((n) => [n.id, n])),
+        allocated: new Set(allocated),
+        art,
+      });
+      return calls
+        .filter((c) => c.op === "drawImage")
+        .map((c) => [(c.args[0] as unknown as { name: string }).name, c.args[1], c.alpha]);
+    };
+
+    it("frames nodes as allocated, next to it, or neither, with a lit or dull icon", () => {
+      const pictures = drawn([1]);
+      expect(
+        pictures
+          .filter(([name]) => name === "frame")
+          .map(([, x]) => x)
+          .sort(),
+      ).toEqual([1, 2, 3]);
+      expect(pictures.filter(([name]) => name === "skills")).toHaveLength(1);
+      expect(pictures.filter(([name]) => name === "skills-disabled")).toHaveLength(2);
+    });
+
+    it("lights a cluster's picture once one of its nodes is allocated, and dims it before", () => {
+      const glow = (allocated: number[]) =>
+        drawn(allocated).find(([name]) => /mastery/.test(String(name)))?.[2];
+      expect(glow([1])).toBeLessThan(0.5);
+      expect(glow([1, 2])).toBe(1);
+    });
   });
 
   it("outlines the selected and the hovered node", () => {

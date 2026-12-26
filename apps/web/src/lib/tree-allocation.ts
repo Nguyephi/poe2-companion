@@ -4,10 +4,13 @@
  * start, and its ascendancy start for ascendancy nodes), and removing a node also removes what that
  * cuts off. Pure: no React, no storage. `allocated` sets always include the roots.
  *
- * Not modelled (the data does not say): how many points a level gives, weapon sets, attribute
- * choices, multiple-choice nodes, unlock constraints. Unconfirmed: whether a path may run through
- * another class's start node (here it may not), and whether a path may pass through the tree's
- * "mastery" nodes (here it may, and each costs a point).
+ * Locked nodes are ours, not the game's: they and their branch survive when the way to them is
+ * removed, so that another way can be tried.
+ *
+ * Mastery nodes are the pictures behind clusters: the data gives them no text, and no node is only
+ * reached through one, so they cannot be allocated or passed. Not modelled (the data does not say):
+ * how many points a level gives, weapon sets, attribute choices, multiple-choice nodes. Unconfirmed:
+ * whether a path may run through another class's start node (here it may not).
  */
 
 export interface GraphNode {
@@ -17,6 +20,7 @@ export interface GraphNode {
   ascendancy?: string;
   classStart?: readonly number[];
   blighted?: true;
+  unlock?: { nodes: readonly number[]; ascendancy?: string };
 }
 
 export type Graph = ReadonlyMap<number, GraphNode>;
@@ -65,7 +69,12 @@ export function setupFor(
 export function notAllocatableBecause(graph: Graph, setup: Setup, id: number): string | null {
   const node = graph.get(id);
   if (!node) return "That node is not on the tree.";
-  if (node.blighted) return "This node cannot be allocated from the tree.";
+  if (node.blighted || node.kind === "mastery") {
+    return "This node cannot be allocated from the tree.";
+  }
+  if (node.unlock?.ascendancy && node.unlock.ascendancy !== setup.ascendancy) {
+    return "Only another ascendancy can unlock this node.";
+  }
   if (node.classStart && !node.classStart.includes(setup.classIndex)) {
     return "This is another class's starting point.";
   }
@@ -75,9 +84,18 @@ export function notAllocatableBecause(graph: Graph, setup: Setup, id: number): s
   return null;
 }
 
+/** Whether what must be allocated before this node is. */
+const isOpen = (graph: Graph, allocated: ReadonlySet<number>, id: number) =>
+  graph.get(id)?.unlock?.nodes.every((need) => allocated.has(need)) ?? true;
+
+/** The nodes that must be allocated before this one and are not yet. */
+export const missingUnlocks = (graph: Graph, allocated: ReadonlySet<number>, id: number) =>
+  (graph.get(id)?.unlock?.nodes ?? []).filter((need) => !allocated.has(need));
+
 /**
- * The nodes to allocate to reach `target`, nearest first: the shortest way from anything already
- * allocated. Empty if it is allocated; null if it cannot be allocated or nothing leads to it.
+ * The nodes to allocate to reach `target`, nearest first: the way from anything joined to a root
+ * that costs the fewest points. Going through a branch that is allocated but not joined is free.
+ * Empty if the target is allocated and joined; null if it cannot be allocated or nothing leads to it.
  */
 export function pathTo(
   graph: Graph,
@@ -85,48 +103,56 @@ export function pathTo(
   setup: Setup,
   target: number,
 ): number[] | null {
-  if (allocated.has(target)) return [];
-  if (notAllocatableBecause(graph, setup, target) !== null) return null;
+  const joined = connectedFromRoots(graph, allocated, setup);
+  if (joined.has(target)) return [];
+  if (!allocated.has(target) && notAllocatableBecause(graph, setup, target) !== null) return null;
 
-  const from = new Map<number, number | null>();
-  const queue: number[] = [];
-  // Only from what is joined to a root, the same test `release` uses for what stays.
-  for (const id of connectedFromRoots(graph, allocated, setup)) {
-    if (!from.has(id)) {
-      from.set(id, null);
-      queue.push(id);
+  const from = new Map<number, number | null>([...joined].map((id) => [id, null]));
+  // By cost: `now` holds nodes at the current number of points, `next` those one point further.
+  let now = [...joined];
+  const done = new Set<number>();
+  while (now.length > 0 && !done.has(target)) {
+    const next: [number, number][] = [];
+    for (let i = 0; i < now.length; i++) {
+      const id = now[i] as number;
+      if (done.has(id)) continue;
+      done.add(id);
+      for (const to of graph.get(id)?.links ?? []) {
+        if (from.has(to)) continue;
+        if (allocated.has(to)) {
+          from.set(to, id);
+          now.push(to);
+        } else if (
+          notAllocatableBecause(graph, setup, to) === null &&
+          isOpen(graph, allocated, to)
+        ) {
+          next.push([to, id]);
+        }
+      }
     }
-  }
-  for (let at = 0; at < queue.length; at++) {
-    const id = queue[at] as number;
-    if (id === target) break;
-    for (const next of graph.get(id)?.links ?? []) {
-      if (from.has(next) || notAllocatableBecause(graph, setup, next) !== null) continue;
-      from.set(next, id);
-      queue.push(next);
+    now = [];
+    for (const [to, id] of next) {
+      if (from.has(to)) continue;
+      from.set(to, id);
+      now.push(to);
     }
   }
   if (!from.has(target)) return null;
 
   const path: number[] = [];
-  for (let id: number | null | undefined = target; id != null && from.get(id) != null;) {
-    path.unshift(id);
-    id = from.get(id);
+  for (let id: number | null | undefined = target; id != null; id = from.get(id)) {
+    if (!allocated.has(id)) path.unshift(id);
   }
   return path;
 }
 
-/** The allocated nodes that are joined to a root through allocated nodes. */
-export function connectedFromRoots(
-  graph: Graph,
-  allocated: ReadonlySet<number>,
-  setup: Setup,
-): Set<number> {
-  const seen = new Set<number>(setup.roots);
-  const queue = [...setup.roots];
+/** Everything allocated that can be reached from `from` through allocated nodes. */
+function flood(graph: Graph, allocated: ReadonlySet<number>, from: Iterable<number>): Set<number> {
+  const seen = new Set<number>(from);
+  const queue = [...seen];
   for (let at = 0; at < queue.length; at++) {
     for (const next of graph.get(queue[at] as number)?.links ?? []) {
-      if (allocated.has(next) && !seen.has(next)) {
+      if (allocated.has(next) && !seen.has(next) && isOpen(graph, allocated, next)) {
         seen.add(next);
         queue.push(next);
       }
@@ -135,19 +161,43 @@ export function connectedFromRoots(
   return seen;
 }
 
-/** Removes a node and whatever that cuts off. A root, or a node not allocated, changes nothing. */
+/** The allocated nodes that are joined to a root through allocated nodes. */
+export const connectedFromRoots = (
+  graph: Graph,
+  allocated: ReadonlySet<number>,
+  setup: Setup,
+): Set<number> => flood(graph, allocated, setup.roots);
+
+/** The branches held by locked nodes: each with every allocated node joined to it. */
+export const heldByLocks = (
+  graph: Graph,
+  allocated: ReadonlySet<number>,
+  locked: ReadonlySet<number>,
+): Set<number> =>
+  flood(
+    graph,
+    allocated,
+    [...locked].filter((id) => allocated.has(id)),
+  );
+
+/**
+ * Removes a node and whatever that cuts off, except the branches of locked nodes: those stay, to be
+ * joined another way. A root, a locked node, or a node not allocated, changes nothing.
+ */
 export function release(
   graph: Graph,
   allocated: ReadonlySet<number>,
   setup: Setup,
   target: number,
+  locked: ReadonlySet<number> = new Set(),
 ): { allocated: Set<number>; removed: number[] } {
-  if (!allocated.has(target) || setup.roots.includes(target)) {
+  if (!allocated.has(target) || setup.roots.includes(target) || locked.has(target)) {
     return { allocated: new Set(allocated), removed: [] };
   }
   const rest = new Set(allocated);
   rest.delete(target);
   const kept = connectedFromRoots(graph, rest, setup);
+  for (const id of heldByLocks(graph, rest, locked)) kept.add(id);
   return { allocated: kept, removed: [...allocated].filter((id) => !kept.has(id)) };
 }
 

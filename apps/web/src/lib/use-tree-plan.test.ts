@@ -231,6 +231,101 @@ describe("useTreePlan", () => {
     expect(ids(result.current.allocated)).toEqual([0]);
   });
 
+  describe("locked nodes", () => {
+    it("keeps a locked node's branch when the way to it is removed, and joins it again", () => {
+      const { result } = plan("a", []);
+      act(() => void result.current.allocate(3));
+      act(() => void result.current.toggleLock(3));
+      expect(ids(result.current.locked)).toEqual([3]);
+
+      let outcome: ReturnType<typeof result.current.release> | undefined;
+      act(() => void (outcome = result.current.release(1)));
+      expect(outcome).toEqual({ removed: [1] });
+      expect(ids(result.current.allocated)).toEqual([0, 2, 3]);
+      expect(ids(result.current.detached)).toEqual([2, 3]);
+      expect(result.current.points.main).toBe(2);
+
+      let way: ReturnType<typeof result.current.allocate> | undefined;
+      act(() => void (way = result.current.allocate(3)));
+      expect(way).toEqual({ ok: true, added: [1] });
+      expect(ids(result.current.detached)).toEqual([]);
+    });
+
+    it("does not remove the locked node itself", () => {
+      const { result } = plan("a", []);
+      act(() => void result.current.allocate(2));
+      act(() => void result.current.toggleLock(2));
+      act(() => void result.current.release(2));
+      expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+    });
+
+    it("allocates the way to a node it locks, in one step for undo", () => {
+      const { result } = plan("a", []);
+      let outcome: ReturnType<typeof result.current.toggleLock> | undefined;
+      act(() => void (outcome = result.current.toggleLock(3)));
+      expect(outcome).toEqual({ ok: true, locked: true, added: [1, 2, 3], removed: [] });
+      act(() => result.current.undo());
+      expect(ids(result.current.allocated)).toEqual([0]);
+      expect(ids(result.current.locked)).toEqual([]);
+    });
+
+    it("lets go of a branch that nothing joins when it is unlocked, and undo brings it back", () => {
+      const { result } = plan("a", []);
+      act(() => void result.current.toggleLock(3));
+      act(() => void result.current.release(1));
+      let outcome: ReturnType<typeof result.current.toggleLock> | undefined;
+      act(() => void (outcome = result.current.toggleLock(3)));
+      expect(outcome).toMatchObject({ ok: true, locked: false, removed: [3, 2] });
+      expect(ids(result.current.allocated)).toEqual([0]);
+      act(() => result.current.undo());
+      expect(ids(result.current.allocated)).toEqual([0, 2, 3]);
+      expect(ids(result.current.locked)).toEqual([3]);
+    });
+
+    it("refuses to lock what cannot be allocated, and the start", () => {
+      const { result } = plan("a", []);
+      let outcome: ReturnType<typeof result.current.toggleLock> | undefined;
+      act(() => void (outcome = result.current.toggleLock(4)));
+      expect(outcome).toMatchObject({ ok: false });
+      act(() => void (outcome = result.current.toggleLock(0)));
+      expect(outcome).toMatchObject({ ok: false });
+      expect(result.current.canUndo).toBe(false);
+    });
+
+    it("keeps locks and a detached branch for the next visit", () => {
+      const first = plan("a", []);
+      act(() => void first.result.current.toggleLock(3));
+      act(() => void first.result.current.release(1));
+      first.unmount();
+      const { result } = plan("a", []);
+      expect(ids(result.current.allocated)).toEqual([0, 2, 3]);
+      expect(ids(result.current.locked)).toEqual([3]);
+    });
+  });
+
+  describe("a newer character", () => {
+    it("replaces the starting nodes and keeps the user's own changes", () => {
+      const { result, rerender } = plan("a", [1, 5]);
+      act(() => void result.current.release(5));
+      act(() => void result.current.allocate(2));
+      rerender({ planKey: "a", base: [1, 5] });
+      expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+      // The character has since taken 3 by way of 2.
+      rerender({ planKey: "a", base: [1, 2, 3, 5] });
+      expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+      expect(ids(result.current.removed)).toEqual([5]);
+    });
+
+    it("is followed as it is when nothing was changed, also after a reload", () => {
+      const first = plan("a", [1]);
+      first.unmount();
+      const { result, rerender } = plan("a", [1, 2]);
+      expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+      rerender({ planKey: "a", base: [1, 5] });
+      expect(ids(result.current.allocated)).toEqual([0, 1, 5]);
+    });
+  });
+
   it("works when storage refuses to save", () => {
     const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("full");

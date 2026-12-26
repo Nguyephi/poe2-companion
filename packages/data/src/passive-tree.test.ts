@@ -135,6 +135,81 @@ describe("trimPassiveTree", () => {
     expect(node.hideLinks).toBe(true);
   });
 
+  it("keeps what a viewer draws with: icon, curve centres and mastery art", () => {
+    const source = raw();
+    Object.assign(source.nodes["3"], {
+      icon: "Art/2DArt/SkillIcons/passives/life1.png",
+      connections: [
+        { to: "4", orbit: 2, orbitX: 15, orbitY: 5 },
+        { to: "1", orbit: 0 },
+      ],
+    });
+    Object.assign(source.nodes["4"], {
+      isMastery: true,
+      activeEffectImage:
+        "Art/2DArt/UIImages/InGame/PassiveMastery/MasteryBackgroundGraphic/MasteryLifePattern.png",
+    });
+    const tree = validatePassiveTree(trimPassiveTree(source));
+    const node = must(tree.nodes.find((n) => n.id === 3));
+    expect(node.icon).toBe("passives/life1");
+    expect(node.curves).toEqual([[4, 15, 5]]);
+    expect(must(tree.nodes.find((n) => n.id === 4)).effect).toBe("MasteryLifePattern");
+  });
+
+  it("curves the link between neighbours on one orbit around their group's middle", () => {
+    const source = raw() as ReturnType<typeof raw> & { groups?: unknown };
+    source.groups = { "7": { x: 15, y: 10 } };
+    Object.assign(source.nodes["3"], { group: 7, orbit: 2 });
+    Object.assign(source.nodes["4"], { group: 7, orbit: 2 });
+    const tree = trimPassiveTree(source);
+    // Told once, on the node with the lower id.
+    expect(must(tree.nodes.find((n) => n.id === 3)).curves).toEqual([[4, 15, 10]]);
+    expect(must(tree.nodes.find((n) => n.id === 4)).curves).toBeUndefined();
+  });
+
+  it("reads what must be allocated first", () => {
+    const source = raw();
+    Object.assign(source.nodes["4"], {
+      unlockConstraint: { nodes: [5], ascendancy: "Marauder1" },
+    });
+    const node = must(validatePassiveTree(trimPassiveTree(source)).nodes.find((n) => n.id === 4));
+    expect(node.unlock).toEqual({ nodes: [5], ascendancy: "Marauder1" });
+  });
+
+  it("gives a class its own version of a node, and where its ascendancy's picture sits", () => {
+    const source = raw() as ReturnType<typeof raw> & { skillOverrides?: unknown };
+    Object.assign(must(source.classes[0]), { overridePairs: { "3": 900 } });
+    Object.assign(must(must(source.classes[0]).ascendancies[0]), { offsetX: -5, offsetY: 6 });
+    source.skillOverrides = {
+      "900": {
+        skill: 900,
+        name: "Rage",
+        icon: "Art/2DArt/SkillIcons/passives/rage.png",
+        isNotable: true,
+        grantedStrength: 8,
+        stats: ["+3 to maximum [Rage]"],
+      },
+    };
+    const own = must(validatePassiveTree(trimPassiveTree(source)).classes[0]);
+    expect(own.overrides).toEqual([
+      {
+        node: 3,
+        name: "Rage",
+        icon: "passives/rage",
+        kind: "notable",
+        stats: ["+3 to maximum Rage"],
+        attributes: { str: 8, dex: 0, int: 0 },
+      },
+    ]);
+    expect(own.ascendancies[0]?.offset).toEqual([-5, 6]);
+  });
+
+  it("fails loudly on a class node whose text is missing", () => {
+    const source = raw();
+    Object.assign(must(source.classes[0]), { overridePairs: { "3": 900 } });
+    expect(() => trimPassiveTree(source)).toThrow(/900/);
+  });
+
   it("fails loudly when links are not a list", () => {
     const source = raw();
     (source.nodes["3"] as { out: unknown }).out = "4";

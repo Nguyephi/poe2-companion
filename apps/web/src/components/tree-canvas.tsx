@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildIndex } from "@/lib/tree-index";
-import { SIZE, paintTree, type PaintNode } from "@/lib/tree-paint";
+import type { TreeArt } from "@/lib/tree-art";
+import { SIZE, paintTree, type PaintNode, type PaintState } from "@/lib/tree-paint";
 import {
   centerOn,
   fitTo,
@@ -28,17 +29,24 @@ interface Props {
   removed?: ReadonlySet<number>;
   previewAdd?: ReadonlySet<number>;
   previewCut?: ReadonlySet<number>;
-  pinned?: ReadonlySet<number>;
+  locked?: ReadonlySet<number>;
+  art?: TreeArt | null;
+  portrait?: PaintState["portrait"];
   /** Centre the map on this node. A new `seq` centres again on the same node. */
   focus: { id: number; seq: number } | null;
   /** Where to look first, such as the character's class start; the whole tree if null. */
   start: Point | null;
-  /** Shown beside the pointer while it is over a node. */
+  /** Shown beside the pointer while it is over a node, and beside a node that was picked. */
   tooltip?: React.ReactNode;
-  /** Controls that sit in the middle of the tree, with their bottom edge at this world height. */
-  centre?: { y: number; content: React.ReactNode };
+  /** Controls in the middle of the tree, or at the map's corner once the middle has its picture. */
+  controls?: { place: "middle" | "corner"; content: React.ReactNode };
+  /** Anything else to lay over the map. */
+  children?: React.ReactNode;
   onHover(id: number | null): void;
+  /** A click, or Enter on the node that is selected. */
   onSelect(id: number | null): void;
+  /** A right click on a node. */
+  onLock?(id: number): void;
 }
 
 const DEFAULT_SIZE: Size = { width: 800, height: 600 };
@@ -48,8 +56,10 @@ const DRAG_SLOP = 4;
 /** How close the pointer must be to a node, in pixels. */
 const HIT_PX = 14;
 const FOCUS_SCALE = 0.35;
-/** Close enough that the controls in the middle fit between the ascendancy and the class starts. */
+/** Close enough to read the ascendancy, with the first clusters around it. */
 const START_SCALE = 0.17;
+
+const MAP_BUTTON = "h-8 w-8 border border-line bg-surface/90 text-gold hover:border-gold";
 
 /** The tree as one canvas: pan by dragging, zoom with the wheel, the buttons or + and -. */
 export function TreeCanvas(props: Props) {
@@ -77,7 +87,13 @@ export function TreeCanvas(props: Props) {
   });
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const index = useMemo(
-    () => buildIndex(nodes.map((node) => ({ ...node, reach: SIZE[node.kind] }))),
+    // Masteries and class starts are ornaments: there is nothing to read or click.
+    () =>
+      buildIndex(
+        nodes
+          .filter((node) => node.kind !== "mastery" && !node.classStart)
+          .map((node) => ({ ...node, reach: SIZE[node.kind] })),
+      ),
     [nodes],
   );
   const latestIndex = useRef(index);
@@ -98,9 +114,12 @@ export function TreeCanvas(props: Props) {
     const placeCentre = () => {
       const box = overlay.current;
       if (!box) return;
-      const at = toScreen(view.current, { x: 0, y: latest.current.centre?.y ?? 0 });
-      // It moves with the tree and may leave the map: held at the edge it would cover nodes.
-      box.style.transform = `translate(${at.x}px, ${at.y - 12}px) translate(-50%, -100%)`;
+      const at = toScreen(view.current, { x: 0, y: 0 });
+      // In the middle it moves with the tree and may leave the map.
+      box.style.transform =
+        latest.current.controls?.place === "middle"
+          ? `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`
+          : "translate(8px, 8px)";
     };
 
     const draw = () => {
@@ -109,7 +128,7 @@ export function TreeCanvas(props: Props) {
       const context = element.getContext("2d");
       if (!context) return;
       const { allocated, matches, selectedId, hoveredId } = latest.current;
-      const { added, removed, previewAdd, previewCut, pinned } = latest.current;
+      const { added, removed, previewAdd, previewCut, locked, art, portrait } = latest.current;
       paintTree(context, {
         nodes,
         byId,
@@ -124,7 +143,9 @@ export function TreeCanvas(props: Props) {
         removed,
         previewAdd,
         previewCut,
-        pinned,
+        locked,
+        art,
+        portrait,
       });
     };
     paint.current = () => {
@@ -188,10 +209,17 @@ export function TreeCanvas(props: Props) {
       Math.max(view.current.scale, FOCUS_SCALE),
     );
     paint.current();
+    // Read it out beside the node, as if the pointer were there.
+    const { width, height } = size.current;
+    const frame = requestAnimationFrame(() => {
+      setTip({ x: width / 2, y: height / 2, width, height });
+      latest.current.onHover(node.id);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [focus, byId]);
 
   const press = useRef<{ id: number; from: Point; last: Point; moved: boolean } | null>(null);
-  const at = (event: React.PointerEvent): Point => {
+  const at = (event: React.MouseEvent): Point => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
@@ -231,8 +259,14 @@ export function TreeCanvas(props: Props) {
         ref={canvas}
         tabIndex={0}
         role="application"
-        aria-label="Passive tree map. Drag to move, scroll or press plus and minus to zoom, arrow keys to move. Use the search to find nodes."
-        className="block h-[65vh] min-h-[420px] w-full cursor-grab touch-none border border-line bg-background active:cursor-grabbing"
+        aria-label="Passive tree map. Drag or use the arrow keys to move, scroll or press plus and minus to zoom. Use the search to find a node, then Enter to allocate or remove it and L to lock it."
+        className="block h-[var(--map-height)] min-h-[480px] w-full cursor-grab touch-none border border-line bg-[#0c1119] active:cursor-grabbing"
+        onContextMenu={(event) => {
+          const id = nodeAt(at(event));
+          if (id === null || !props.onLock) return;
+          event.preventDefault();
+          props.onLock(id);
+        }}
         onPointerDown={(event) => {
           // Only the main button, and only one finger: the rest would pan erratically.
           if (event.button !== 0 || press.current) return;
@@ -283,14 +317,16 @@ export function TreeCanvas(props: Props) {
           else if (event.key === "+" || event.key === "=") zoom(1.25);
           else if (event.key === "-") zoom(0.8);
           else if (event.key === "0") reset();
-          else return;
+          else if (event.key === "Enter" && props.selectedId !== null) {
+            props.onSelect(props.selectedId);
+          } else return;
           event.preventDefault();
         }}
       />
-      {props.centre && (
+      {props.controls && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div ref={overlay} className="pointer-events-auto absolute top-0 left-0">
-            {props.centre.content}
+            {props.controls.content}
           </div>
         </div>
       )}
@@ -308,16 +344,35 @@ export function TreeCanvas(props: Props) {
         </div>
       )}
       <div className="absolute top-2 right-2 flex flex-col gap-1">
-        <button type="button" className="btn btn-quiet" onClick={() => zoom(1.4)}>
-          Zoom in
+        <button
+          type="button"
+          aria-label="Zoom in"
+          title="Zoom in"
+          className={MAP_BUTTON}
+          onClick={() => zoom(1.4)}
+        >
+          +
         </button>
-        <button type="button" className="btn btn-quiet" onClick={() => zoom(1 / 1.4)}>
-          Zoom out
+        <button
+          type="button"
+          aria-label="Zoom out"
+          title="Zoom out"
+          className={MAP_BUTTON}
+          onClick={() => zoom(1 / 1.4)}
+        >
+          −
         </button>
-        <button type="button" className="btn btn-quiet" onClick={reset}>
-          Reset view
+        <button
+          type="button"
+          aria-label="Reset view"
+          title="Reset view"
+          className={MAP_BUTTON}
+          onClick={reset}
+        >
+          ⌂
         </button>
       </div>
+      {props.children}
     </div>
   );
 }

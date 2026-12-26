@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   connectedFromRoots,
+  heldByLocks,
+  missingUnlocks,
   notAllocatableBecause,
   pathTo,
   pointsUsed,
@@ -14,6 +16,8 @@ const storageKey = (planKey: string) => `poe2-tree-plan:${planKey}`;
 const MAX_UNDO = 100;
 
 export type AllocateResult = { ok: true; added: number[] } | { ok: false; reason: string };
+export type LockResult =
+  { ok: true; locked: boolean; added: number[]; removed: number[] } | { ok: false; reason: string };
 
 interface Input {
   graph: Graph;
@@ -29,23 +33,46 @@ interface Input {
   memory?: Map<string, PlanState>;
 }
 
-/** A plan as held: nodes of an ascendancy that is not chosen are kept, and only hidden. */
-export interface PlanState {
-  key: string;
+interface Step {
   allocated: Set<number>;
-  undo: Set<number>[];
+  /** Nodes that stay, with their branch, when the way to them is removed. */
+  locked: Set<number>;
+}
+
+/** A plan as held: nodes of an ascendancy that is not chosen are kept, and only hidden. */
+export interface PlanState extends Step {
+  key: string;
+  undo: Step[];
+  /** The starting nodes the plan was made from. */
+  base: readonly number[];
+}
+
+const sameIds = (a: readonly number[], b: readonly number[]) =>
+  a === b || (a.length === b.length && a.every((id, at) => id === b[at]));
+
+/** The same changes, made to other starting nodes: what a newer character does to a trial on it. */
+function rebase(state: PlanState, base: readonly number[]): PlanState {
+  if (sameIds(state.base, base)) return state;
+  const was = new Set(state.base);
+  const allocated = new Set(base.filter((id) => !was.has(id) || state.allocated.has(id)));
+  for (const id of state.allocated) if (!was.has(id)) allocated.add(id);
+  return { ...state, allocated, base, undo: [] };
 }
 
 function baseSet(graph: Graph, setup: Setup | null, base: readonly number[]): Set<number> {
   return new Set([...base.filter((id) => graph.has(id)), ...(setup?.roots ?? [])]);
 }
 
-/** Keeps what the rules allow: allowed nodes joined to a root, plus the character's own. */
+/**
+ * Keeps what the rules allow: allowed nodes joined to a root, plus the branches of locked nodes and
+ * the character's own.
+ */
 export function sanitize(
   graph: Graph,
   setup: Setup | null,
   nodes: ReadonlySet<number>,
   base: ReadonlySet<number>,
+  locked: ReadonlySet<number> = new Set(),
 ): Set<number> {
   if (!setup) return new Set(nodes);
   const allowed = new Set(
@@ -53,33 +80,65 @@ export function sanitize(
   );
   for (const id of setup.roots) allowed.add(id);
   const joined = connectedFromRoots(graph, allowed, setup);
-  return new Set([...allowed].filter((id) => joined.has(id) || base.has(id)));
+  const held = heldByLocks(graph, allowed, locked);
+  return new Set([...allowed].filter((id) => joined.has(id) || held.has(id) || base.has(id)));
 }
 
 /** The saved plan for this key, else the starting nodes. */
 function start(input: Input, planKey = input.planKey): PlanState {
   const { graph, setup } = input;
   const held = input.memory?.get(planKey);
-  if (held) return held;
+  const { base } = input;
+  if (held) return rebase(held, base);
+  const idsIn = (list: unknown) =>
+    (Array.isArray(list) ? list : []).filter(
+      (id): id is number => Number.isInteger(id) && graph.has(id as number),
+    );
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey(planKey)) ?? "null") as {
       nodes?: unknown;
+      locked?: unknown;
+      base?: unknown;
     } | null;
     if (stored && Array.isArray(stored.nodes)) {
-      const nodes = stored.nodes.filter(
-        (id): id is number => Number.isInteger(id) && graph.has(id as number),
-      );
-      return { key: planKey, allocated: new Set(nodes), undo: [] };
+      const state = {
+        key: planKey,
+        allocated: new Set(idsIn(stored.nodes)),
+        locked: new Set(idsIn(stored.locked)),
+        undo: [],
+      };
+      const from = Array.isArray(stored.base) ? (stored.base as number[]) : base;
+      return rebase({ ...state, base: from }, base);
     }
   } catch {
     // Storage is blocked or holds something else: start from the beginning.
   }
-  return { key: planKey, allocated: baseSet(graph, setup, input.base), undo: [] };
+  return {
+    key: planKey,
+    allocated: baseSet(graph, setup, input.base),
+    locked: new Set(),
+    undo: [],
+    base,
+  };
 }
 
-function save(planKey: string, nodes: ReadonlySet<number>): void {
+/** Saves a plan in this browser, for the tab that opens it under this key. */
+export function savePlan(
+  planKey: string,
+  nodes: Iterable<number>,
+  locked: Iterable<number> = [],
+  base: readonly number[] = [],
+): void {
+  const held = [...locked];
   try {
-    localStorage.setItem(storageKey(planKey), JSON.stringify({ nodes: [...nodes] }));
+    localStorage.setItem(
+      storageKey(planKey),
+      JSON.stringify({
+        nodes: [...nodes],
+        ...(held.length > 0 ? { locked: held } : {}),
+        ...(base.length > 0 ? { base } : {}),
+      }),
+    );
   } catch {
     // Storage is blocked or full: the plan lasts until a reload.
   }
@@ -87,8 +146,8 @@ function save(planKey: string, nodes: ReadonlySet<number>): void {
 
 /**
  * The plan on the tree: the starting nodes plus what the user has allocated or removed, with
- * undo. Kept apart from the character, so syncing PoB2 never overwrites it, and saved in this
- * browser under its `planKey`.
+ * undo. Kept apart from the character: a newer one from PoB2 replaces the starting nodes, and the
+ * user's changes are made again on top. Saved in this browser under its `planKey`.
  */
 export function useTreePlan(input: Input) {
   const { graph, setup, planKey } = input;
@@ -98,20 +157,33 @@ export function useTreePlan(input: Input) {
     // Another plan: load it now, in this render, so nothing draws the old one.
     current = start(input);
     setState(current);
+  } else if (!sameIds(state.base, input.base)) {
+    current = rebase(state, input.base);
+    setState(current);
   }
   const { undo } = current;
   const characterNodes = input.base;
   const base = useMemo(() => baseSet(graph, setup, characterNodes), [graph, setup, characterNodes]);
   // Read through the rules, so choosing another ascendancy drops only that ascendancy's nodes.
   const allocated = useMemo(
-    () => sanitize(graph, setup, current.allocated, base),
-    [graph, setup, current.allocated, base],
+    () => sanitize(graph, setup, current.allocated, base, current.locked),
+    [graph, setup, current.allocated, base, current.locked],
   );
+  const locked = useMemo(
+    () => new Set([...current.locked].filter((id) => allocated.has(id))),
+    [current.locked, allocated],
+  );
+  /** What a lock keeps although nothing joins it to the start: it needs another way in. */
+  const detached = useMemo(() => {
+    if (!setup || locked.size === 0) return new Set<number>();
+    const joined = connectedFromRoots(graph, allocated, setup);
+    return new Set([...heldByLocks(graph, allocated, locked)].filter((id) => !joined.has(id)));
+  }, [graph, setup, allocated, locked]);
 
   const { memory } = input;
   useEffect(() => {
     memory?.set(current.key, current);
-    if (setup) save(current.key, current.allocated);
+    if (setup) savePlan(current.key, current.allocated, current.locked, current.base);
   }, [memory, current, setup]);
 
   const added = useMemo(
@@ -132,12 +204,31 @@ export function useTreePlan(input: Input) {
     const ascendancy = graph.get(id)?.ascendancy;
     return ascendancy && ascendancy !== setup?.ascendancy;
   });
-  const change = (next: Set<number>) =>
+  const step: Step = { allocated: current.allocated, locked: current.locked };
+  const remember = (list: readonly Step[], last: Step) => [...list.slice(-(MAX_UNDO - 1)), last];
+  const change = (next: ReadonlySet<number>, locks: Set<number> = current.locked) =>
     setState({
       ...current,
       allocated: new Set([...next, ...hidden]),
-      undo: [...undo.slice(-(MAX_UNDO - 1)), current.allocated],
+      locked: locks,
+      undo: remember(undo, step),
     });
+
+  /** The points still missing on the way to a node, or why there is no way. */
+  const wayTo = (id: number): AllocateResult => {
+    if (!setup) return { ok: false, reason: "Choose a class to plan for first." };
+    const why = allocated.has(id) ? null : notAllocatableBecause(graph, setup, id);
+    if (why) return { ok: false, reason: why };
+    if (!allocated.has(id) && missingUnlocks(graph, allocated, id).length > 0) {
+      return { ok: false, reason: "Other nodes must be allocated before this one." };
+    }
+    const path = pathTo(graph, allocated, setup, id);
+    if (path === null) {
+      return { ok: false, reason: "Nothing you have allocated leads to this node." };
+    }
+    const over = refusal(path);
+    return over ? { ok: false, reason: over } : { ok: true, added: path };
+  };
 
   /** Why allocating `path` would go over the limit; null if it would not. */
   const refusal = (path: readonly number[]): string | null => {
@@ -161,16 +252,43 @@ export function useTreePlan(input: Input) {
     canUndo: undo.length > 0,
     /** Allocates the path to a node. */
     allocate(id: number): AllocateResult {
-      if (!setup) return { ok: false, reason: "Choose a class to plan for first." };
-      const why = notAllocatableBecause(graph, setup, id);
-      if (why) return { ok: false, reason: why };
-      const path = pathTo(graph, allocated, setup, id);
-      if (path === null)
-        return { ok: false, reason: "Nothing you have allocated leads to this node." };
-      const over = refusal(path);
-      if (over) return { ok: false, reason: over };
-      if (path.length > 0) change(new Set([...allocated, ...path]));
-      return { ok: true, added: path };
+      const way = wayTo(id);
+      if (way.ok && way.added.length > 0) change(new Set([...allocated, ...way.added]));
+      return way;
+    },
+    wayTo,
+    /** Nodes that stay with their branch; and the branches nothing joins to the start now. */
+    locked,
+    detached,
+    /**
+     * Locks a node, allocating the way to it first if need be, or unlocks it. Unlocking a branch
+     * that nothing joins lets go of it. One step for undo.
+     */
+    toggleLock(id: number): LockResult {
+      if (setup?.roots.includes(id)) {
+        return { ok: false, reason: "Your tree starts here, so it always stays." };
+      }
+      const locks = new Set(current.locked);
+      if (locked.has(id)) {
+        locks.delete(id);
+        const next = sanitize(graph, setup, allocated, base, locks);
+        change(next, locks);
+        return {
+          ok: true,
+          locked: false,
+          added: [],
+          removed: [...allocated].filter((node) => !next.has(node)),
+        };
+      }
+      locks.add(id);
+      if (allocated.has(id)) {
+        change(allocated, locks);
+        return { ok: true, locked: true, added: [], removed: [] };
+      }
+      const way = wayTo(id);
+      if (!way.ok) return way;
+      change(new Set([...allocated, ...way.added]), locks);
+      return { ok: true, locked: true, added: way.added, removed: [] };
     },
     /** Puts a whole allocation in place of the plan, as one step that undo takes back. */
     replace(ids: readonly number[]) {
@@ -184,35 +302,38 @@ export function useTreePlan(input: Input) {
         return setState({
           ...current,
           allocated: new Set(ids),
-          undo: [...undo.slice(-(MAX_UNDO - 1)), current.allocated],
+          locked: new Set(),
+          undo: remember(undo, step),
         });
       }
       const target = start(input, key);
       const next = {
-        key,
+        ...target,
         allocated: new Set(ids),
-        undo: [...target.undo.slice(-(MAX_UNDO - 1)), target.allocated],
+        locked: new Set<number>(),
+        undo: remember(target.undo, { allocated: target.allocated, locked: target.locked }),
       };
       input.memory?.set(key, next);
-      save(key, next.allocated);
+      savePlan(key, next.allocated);
     },
-    /** Removes a node and whatever it cuts off. */
+    /** Removes a node and whatever it cuts off, but for the branches of locked nodes. */
     release(id: number): { removed: number[] } {
       if (!setup) return { removed: [] };
-      const result = releaseNode(graph, allocated, setup, id);
+      const result = releaseNode(graph, allocated, setup, id, locked);
       if (result.removed.length > 0) change(result.allocated);
       return { removed: result.removed };
     },
     undo() {
       const previous = undo.at(-1);
-      if (previous) setState({ ...current, allocated: previous, undo: undo.slice(0, -1) });
+      if (previous) setState({ ...current, ...previous, undo: undo.slice(0, -1) });
     },
-    /** Back to the character's own nodes (undoable). */
+    /** Back to the starting nodes, with nothing locked (undoable). */
     reset() {
       setState({
         ...current,
         allocated: new Set(base),
-        undo: [...undo.slice(-(MAX_UNDO - 1)), current.allocated],
+        locked: new Set(),
+        undo: remember(undo, step),
       });
     },
   };

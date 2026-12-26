@@ -2,26 +2,27 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PassiveTree } from "@poe2/data/passive-tree";
-import { searchNodes, type SearchKind } from "@/lib/tree-search";
+import { compareTallies, tally, type Objective } from "@poe2/engine";
+import type { Character } from "@/lib/character-store";
+import { nodesFor } from "@/lib/class-tree";
+import { gearLines } from "@/lib/gear-lines";
+import type { Optimize, Search } from "@/lib/optimize-client";
+import { planKeyOf, type Planner } from "@/lib/planner-store";
 import {
   buildGraph,
+  missingUnlocks,
   notAllocatableBecause,
   pathTo,
-  pointsUsed,
   release,
   setupFor,
 } from "@/lib/tree-allocation";
-import { compareTallies, tally, type Objective } from "@poe2/engine";
-import { Changes, TreeStats } from "./tree-stats";
-import type { Optimize, Search } from "@/lib/optimize-client";
-import { DEFAULT_BUDGET, OptimizePanel, type Run } from "./optimize-panel";
-import { sanitize, useTreePlan, type PlanState } from "@/lib/use-tree-plan";
-import type { Character } from "@/lib/character-store";
-import type { Planner } from "@/lib/planner-store";
-import { THEMES } from "@/lib/node-theme";
+import { portraitSheet, useTreeArt } from "@/lib/tree-art";
 import { layoutTree } from "@/lib/tree-layout";
-import { Panel } from "./panel";
+import { countByTerm, searchNodes, termsOf, type SearchKind } from "@/lib/tree-search";
+import { sanitize, useTreePlan, type PlanState } from "@/lib/use-tree-plan";
+import { DEFAULT_BUDGET, OptimizePanel, type Run } from "./optimize-panel";
 import { TreeCanvas } from "./tree-canvas";
+import { Changes, TreeStats } from "./tree-stats";
 
 const KIND_LABEL: Record<SearchKind, string> = {
   keystone: "Keystone",
@@ -31,21 +32,40 @@ const KIND_LABEL: Record<SearchKind, string> = {
   "ascendancy-start": "Ascendancy start",
   small: "Small",
 };
-const CHIPS: SearchKind[] = ["keystone", "notable", "mastery", "socket", "small"];
-const MAX_LISTED = 50;
 
 export type Tab =
   | { kind: "character"; character: Character }
   | { kind: "planner"; planner: Planner; onChange(planner: Planner): void };
 
-/** One tab's map, search and numbers: the character as imported, or a planner that can be edited. */
+/** Plans and their undo steps, for the tabs that are not being looked at. */
+export type Memory = Map<string, PlanState>;
+
+/** A tree as it is now, for saving as a tab of its own. */
+export interface Snapshot {
+  /** What to suggest calling it. */
+  name: string;
+  className: string;
+  ascendancy: string;
+  nodes: number[];
+  locked: number[];
+}
+
+const NO_IDS: number[] = [];
+
+/**
+ * One tab's map, search and numbers. The character's tab starts from the character as imported and
+ * can be tried out like any other: the character itself is never changed.
+ */
 export function TreeWorkspace({
   tree,
   tab,
   tabBar,
   character,
   optimize,
-  memory,
+  plans,
+  withGear,
+  onWithGear,
+  onSaveAs,
 }: {
   tree: PassiveTree;
   tab: Tab;
@@ -54,77 +74,69 @@ export function TreeWorkspace({
   /** The imported character, if any: planners can copy it and compare with it. */
   character: Character | null;
   optimize: Optimize;
-  /** What outlives a tab that is not being looked at. */
-  memory: { plans: Map<string, PlanState>; pins: Map<string, ReadonlySet<number>> };
+  plans: Memory;
+  /** Whether the numbers include the character's gear; one choice for all tabs. */
+  withGear: boolean;
+  onWithGear(on: boolean): void;
+  /** Asks for a name and makes a tab of this tree; null when there is no room for another. */
+  onSaveAs: ((copy: Snapshot) => void) | null;
 }) {
-  const readOnly = tab.kind === "character";
-  const tabId = tab.kind === "character" ? "tab-character" : `tab-planner-${tab.planner.id}`;
+  const own = tab.kind === "character";
+  const tabId = own ? "tab-character" : `tab-planner-${tab.planner.id}`;
   const [query, setQuery] = useState("");
-  const [kinds, setKinds] = useState<SearchKind[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [focus, setFocus] = useState<{ id: number; seq: number } | null>(null);
-  const pinKey = tab.kind === "character" ? "character" : String(tab.planner.id);
-  const [pinned, setPinned] = useState<ReadonlySet<number>>(
-    () => memory.pins.get(pinKey) ?? new Set(),
-  );
-  useEffect(() => {
-    memory.pins.set(pinKey, pinned);
-  }, [memory, pinKey, pinned]);
+  /** Which match was gone to last, by its place in the list; -1 before the first. */
+  const [at, setAt] = useState(-1);
+  const [filling, setFilling] = useState(false);
   const [search, setSearch] = useState<Search | null>(null);
   const [last, setLast] = useState<Run | null>(null);
   const [noticeState, setNoticeState] = useState({ text: "", n: 0 });
   // A new number each time, so a message that repeats is announced again.
   const setNotice = (text: string) => setNoticeState((was) => ({ text, n: was.n + 1 }));
-  const searchId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
 
-  // After a result is picked, move to the node's text: the page order puts it before the list.
-  useEffect(() => {
-    if (focus) heading.current?.focus();
-  }, [focus]);
-
-  const characterIds = useMemo(() => character?.build.passiveNodeIds ?? [], [character]);
-  const characterSet = useMemo(() => new Set(characterIds), [characterIds]);
-  const graph = useMemo(() => buildGraph(tree.nodes), [tree]);
-  const byId = useMemo(() => new Map(tree.nodes.map((n) => [n.id, n])), [tree]);
-  const className =
-    tab.kind === "character" ? tab.character.build.className : tab.planner.className || null;
-  const ascendancyName =
-    tab.kind === "character"
-      ? (tab.character.build.ascendancy ?? null)
-      : tab.planner.ascendancy || null;
+  const className = own ? tab.character.build.className : tab.planner.className || null;
+  const ascendancyName = own
+    ? (tab.character.build.ascendancy ?? null)
+    : tab.planner.ascendancy || null;
+  const characterIds = useMemo(() => character?.build.passiveNodeIds ?? NO_IDS, [character]);
+  const nodes = useMemo(() => nodesFor(tree, className), [tree, className]);
+  const graph = useMemo(() => buildGraph(nodes), [nodes]);
+  const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const setup = useMemo(
     () => setupFor(tree, className, ascendancyName),
     [tree, className, ascendancyName],
   );
-  const empty = useMemo(() => [] as number[], []);
   const plan = useTreePlan({
     graph,
-    setup: readOnly ? null : setup,
-    base: empty,
-    planKey:
-      tab.kind === "character" ? "character" : `planner:${tab.planner.id}:${className ?? ""}`,
+    setup,
+    base: own ? characterIds : NO_IDS,
+    planKey: own ? `character:${className ?? ""}` : planKeyOf(tab.planner.id, className ?? ""),
     limit: DEFAULT_BUDGET,
-    memory: memory.plans,
+    memory: plans,
   });
-  // The character's tab reads the character itself, so a newer build from PoB2 shows at once.
-  const allocated = useMemo(
-    () =>
-      readOnly
-        ? new Set([...characterIds.filter((id) => graph.has(id)), ...(setup?.roots ?? [])])
-        : plan.allocated,
-    [readOnly, characterIds, graph, plan.allocated, setup],
-  );
-  const points = useMemo(
-    () => (setup ? pointsUsed(graph, allocated, setup) : { main: 0, ascendancy: 0 }),
-    [graph, allocated, setup],
-  );
+  const { allocated, points, locked, detached } = plan;
   // What is drawn: the main tree, with the chosen ascendancy moved into the middle.
+  const classChoice = tree.classes.find((c) => c.name === className);
+  const ascendancyAt = classChoice?.ascendancies.findIndex((a) => a.id === setup?.ascendancy) ?? -1;
+  const offset = classChoice?.ascendancies[ascendancyAt]?.offset;
   const layout = useMemo(
-    () => layoutTree(tree.nodes, setup?.ascendancy ?? null),
-    [tree, setup?.ascendancy],
+    () => layoutTree(nodes, setup?.ascendancy ?? null, offset),
+    [nodes, setup?.ascendancy, offset],
   );
+  const bounds = useMemo(() => boundsOf(layout.nodes), [layout]);
+  const art = useTreeArt(className);
+  const portrait = useMemo(() => {
+    const start = setup && byId.get(setup.roots[0] as number);
+    if (!start || !className) return null;
+    // The first picture is the class's own; those after it, its ascendancies in order.
+    const name = `Class${ascendancyAt + 1}`;
+    const angle = Math.atan2(start.y, start.x) + Math.PI / 2;
+    return { sheet: portraitSheet(className), name, angle };
+  }, [setup, byId, className, ascendancyAt]);
+
   const planRef = useRef(plan);
   const runToken = useRef(0);
   const searchRef = useRef<Search | null>(null);
@@ -145,66 +157,76 @@ export function TreeWorkspace({
       setLast(null);
     };
   }, [planFor]);
-  const rows = useMemo(() => tally(statsOf(byId, allocated)), [byId, allocated]);
-  const characterRows = useMemo(() => tally(statsOf(byId, characterSet)), [byId, characterSet]);
-  const changed = useMemo(() => compareTallies(rows, characterRows), [rows, characterRows]);
+
+  const gear = useMemo(() => (character ? gearLines(character.build.equipped) : null), [character]);
+  const extra = useMemo(() => (withGear && gear ? gear.lines : []), [withGear, gear]);
+  const rows = useMemo(
+    () => tally([...statsOf(byId, allocated), ...extra]),
+    [byId, allocated, extra],
+  );
   const comparable =
-    !readOnly && character !== null && character.build.className === className && setup !== null;
-  const previewAdd = useMemo(() => {
-    if (readOnly || !setup || hoveredId === null || allocated.has(hoveredId)) return undefined;
-    return new Set(pathTo(graph, allocated, setup, hoveredId) ?? []);
-  }, [readOnly, graph, setup, allocated, hoveredId]);
-  const previewCut = useMemo(() => {
-    if (readOnly || !setup || hoveredId === null || !allocated.has(hoveredId)) return undefined;
-    return new Set(release(graph, allocated, setup, hoveredId).removed);
-  }, [readOnly, graph, setup, allocated, hoveredId]);
-
-  // What clicking the hovered node would do to the numbers.
-  // The hovered node, or the selected one, so it works from the keyboard too.
-  const previewId = hoveredId ?? selectedId;
-  const preview = useMemo(() => {
-    if (readOnly || !setup || previewId === null) return null;
-    const add = allocated.has(previewId) ? [] : (pathTo(graph, allocated, setup, previewId) ?? []);
-    const cut = allocated.has(previewId) ? release(graph, allocated, setup, previewId).removed : [];
-    if (add.length === 0 && cut.length === 0) return null;
-    const after = new Set([...allocated, ...add]);
-    for (const id of cut) after.delete(id);
-    return compareTallies(tally(statsOf(byId, after)), rows);
-  }, [readOnly, byId, graph, setup, allocated, previewId, rows]);
-
-  // Only nodes that are still allocated stay kept.
-  const kept = useMemo(
-    () => new Set([...pinned].filter((id) => allocated.has(id))),
-    [pinned, allocated],
-  );
-  const statKeys = useMemo(
+    character !== null && character.build.className === className && setup !== null;
+  const changed = useMemo(
     () =>
-      tally(
-        statsOf(
-          byId,
-          tree.nodes.map((n) => n.id),
-        ),
-      ).map((row) => row.key),
-    [tree, byId],
+      comparable ? compareTallies(rows, tally([...statsOf(byId, characterIds), ...extra])) : [],
+    [comparable, rows, byId, characterIds, extra],
   );
+
+  // What clicking a node would do. The hovered node, or the selected one, so it works from the
+  // keyboard too.
+  const previewId = hoveredId ?? selectedId;
+  const click = useMemo(() => {
+    const none = { add: NO_IDS, cut: NO_IDS };
+    if (!setup || previewId === null) return none;
+    if (allocated.has(previewId) && !detached.has(previewId)) {
+      return { ...none, cut: release(graph, allocated, setup, previewId, locked).removed };
+    }
+    return { ...none, add: pathTo(graph, allocated, setup, previewId) ?? NO_IDS };
+  }, [graph, setup, allocated, detached, locked, previewId]);
+  const overLimit = previewId === null ? null : plan.refusal(click.add);
+  const previewAdd = useMemo(
+    () => (hoveredId === null ? undefined : new Set(click.add)),
+    [hoveredId, click],
+  );
+  const previewCut = useMemo(
+    () => (hoveredId === null ? undefined : new Set(click.cut)),
+    [hoveredId, click],
+  );
+  const preview = useMemo(() => {
+    if (click.add.length === 0 && click.cut.length === 0) return null;
+    const after = new Set([...allocated, ...click.add]);
+    for (const node of click.cut) after.delete(node);
+    return compareTallies(tally([...statsOf(byId, after), ...extra]), rows);
+  }, [byId, allocated, click, extra, rows]);
 
   // Only stats with a number can be weighed.
   const weighable = useMemo(
-    () => statKeys.filter((key) => key.includes("#") && !/to any Attribute/.test(key)),
-    [statKeys],
+    () =>
+      tally(nodes.flatMap((n) => n.stats))
+        .map((row) => row.key)
+        .filter((key) => key.includes("#") && !/to any Attribute/.test(key)),
+    [nodes],
   );
 
   const fill = (objective: Objective, budget: { main: number; ascendancy: number }) => {
     if (!setup) return;
     const started = performance.now();
+    // Only what this plan may hold: no masteries, and nothing that is still to be unlocked.
+    const usable = nodes.filter(
+      (n) =>
+        setup.roots.includes(n.id) ||
+        (notAllocatableBecause(graph, setup, n.id) === null &&
+          missingUnlocks(graph, allocated, n.id).length === 0),
+    );
+    const has = new Set(usable.map((n) => n.id));
     const run = optimize({
-      nodes: tree.nodes,
+      nodes: usable.map((n) => ({ ...n, links: n.links.filter((to) => has.has(to)) })),
       roots: setup.roots,
       classIndex: setup.classIndex,
       ascendancy: setup.ascendancy,
       objective,
       budget,
-      pinned: [...kept],
+      pinned: [...locked],
     });
     const token = ++runToken.current;
     searchRef.current = run;
@@ -236,27 +258,84 @@ export function TreeWorkspace({
   };
 
   /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
-  const toggle = (id: number) => {
-    if (readOnly) return;
-    if (allocated.has(id)) {
-      const { removed } = plan.release(id);
-      setNotice(
-        removed.length === 0
-          ? "This node is where your tree starts, so it stays."
-          : `Removed ${count(removed.length, "node")}, refunding ${refundText(graph, removed)}.`,
+  const toggle = (node: number) => {
+    if (!allocated.has(node) || detached.has(node)) {
+      const result = plan.allocate(node);
+      if (!result.ok) return setNotice(result.reason);
+      return setNotice(
+        allocated.has(node)
+          ? `Joined the locked branch again (${count(result.added.length, "point")}).`
+          : `Allocated ${count(result.added.length, "node")}.`,
       );
-      return;
     }
-    const result = plan.allocate(id);
-    setNotice(result.ok ? `Allocated ${count(result.added.length, "node")}.` : result.reason);
+    if (locked.has(node))
+      return setNotice("This node is locked. Press L or right-click to unlock it.");
+    const { removed } = plan.release(node);
+    setNotice(
+      removed.length === 0
+        ? "This node is where your tree starts, so it stays."
+        : `Removed ${count(removed.length, "node")}, refunding ${refundText(graph, removed)}.`,
+    );
   };
-  const found = useMemo(() => searchNodes(layout.nodes, query, kinds), [layout, query, kinds]);
+  const lock = (node: number) => {
+    const result = plan.toggleLock(node);
+    if (!result.ok) return setNotice(result.reason);
+    const name = byId.get(node)?.name || "the node";
+    if (result.locked) {
+      return setNotice(
+        `Locked ${name}${result.added.length > 0 ? `, allocating ${count(result.added.length, "node")}` : ""}. It stays when you change the way to it.`,
+      );
+    }
+    setNotice(
+      `Unlocked ${name}${result.removed.length > 0 ? `. Nothing led to it, so ${count(result.removed.length, "node")} went with it; Undo brings them back` : ""}.`,
+    );
+  };
+  const undo = () => {
+    if (!plan.canUndo) return;
+    plan.undo();
+    setLast(null);
+    setNotice("Undid the last change.");
+  };
+
+  // L and Ctrl+Z work wherever the pointer is, except while typing.
+  const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    keys.current = (event) => {
+      const on = event.target;
+      if (on instanceof HTMLElement && on.closest("input, select, textarea")) return;
+      const key = event.key.toLowerCase();
+      if (event.altKey || event.shiftKey || event.repeat) return;
+      if (key === "z" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        undo();
+      } else if (key === "l" && !event.ctrlKey && !event.metaKey && previewId !== null) {
+        lock(previewId);
+      }
+    };
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => keys.current(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+
+  const found = useMemo(() => searchNodes(layout.nodes, query), [layout, query]);
+  const terms = useMemo(() => countByTerm(found, query), [found, query]);
   const matches = useMemo(
-    () => (query.trim() ? new Set(found.map((n) => n.id)) : null),
+    () => (termsOf(query).length > 0 ? new Set(found.map((n) => n.id)) : null),
     [found, query],
   );
-  const bounds = useMemo(() => boundsOf(layout.nodes), [layout]);
-  const classChoice = tree.classes.find((c) => c.name === className);
+  const current = at >= 0 ? found[at] : undefined;
+  const goTo = (step: number) => {
+    if (found.length === 0) return;
+    const next = at < 0 && step < 0 ? found.length - 1 : (at + step + found.length) % found.length;
+    const node = found[next];
+    if (!node) return;
+    setAt(next);
+    setSelectedId(node.id);
+    setFocus((was) => ({ id: node.id, seq: (was?.seq ?? 0) + 1 }));
+  };
+
   // Only those the tree data has nodes for: choosing another would draw nothing.
   const ascendancies = useMemo(() => {
     const drawn = new Set(tree.nodes.map((n) => n.ascendancy));
@@ -268,14 +347,14 @@ export function TreeWorkspace({
   /** Puts the character's own tree into this planner. */
   const copyCharacter = () => {
     if (tab.kind !== "planner" || !character?.build.className) return;
-    const { className: own, ascendancy } = character.build;
-    const target = setupFor(tree, own, ascendancy ?? null);
+    const { className: theirs, ascendancy } = character.build;
+    const target = setupFor(tree, theirs, ascendancy ?? null);
     const fits = target
       ? sanitize(graph, target, new Set([...characterIds, ...target.roots]), new Set())
       : new Set<number>();
-    const left = characterIds.filter((id) => !fits.has(id)).length;
-    plan.replaceFor(`planner:${tab.planner.id}:${own}`, [...fits]);
-    tab.onChange({ ...tab.planner, className: own, ascendancy: ascendancy ?? "" });
+    const left = characterIds.filter((node) => !fits.has(node)).length;
+    plan.replaceFor(planKeyOf(tab.planner.id, theirs), [...fits]);
+    tab.onChange({ ...tab.planner, className: theirs, ascendancy: ascendancy ?? "" });
     setNotice(
       left === 0
         ? "Copied your character into this planner."
@@ -283,23 +362,47 @@ export function TreeWorkspace({
     );
   };
 
-  const overLimit = (id: number) =>
-    setup && !allocated.has(id) ? plan.refusal(pathTo(graph, allocated, setup, id) ?? []) : null;
-
   const hovered = hoveredId === null ? undefined : byId.get(hoveredId);
+  /** What a click on the hovered node does, or why it does nothing. */
+  const hint = (node: number): string => {
+    if (!setup) return "Choose a class to allocate nodes.";
+    if (setup.roots.includes(node)) return "Your tree starts here.";
+    if (detached.has(node)) {
+      return (
+        overLimit ??
+        (click.add.length > 0
+          ? `Cut off from your start. Click to join it (${count(click.add.length, "point")}).`
+          : "Cut off from your start.")
+      );
+    }
+    if (locked.has(node)) return "Locked. Press L or right-click to unlock.";
+    if (allocated.has(node)) {
+      return `Click to remove (refunds ${refundText(graph, click.cut)}). L locks it.`;
+    }
+    const way = plan.wayTo(node);
+    if (!way.ok) {
+      const needs = missingUnlocks(graph, allocated, node).map((need) => byId.get(need)?.name);
+      return needs.length > 0 &&
+        needs.every(Boolean) &&
+        notAllocatableBecause(graph, setup, node) === null
+        ? `First allocate ${needs.join(" and ")}.`
+        : way.reason;
+    }
+    return `Click to allocate (${count(way.added.length, "point")}). L allocates and locks it.`;
+  };
   const tooltip = hovered && (
     <>
-      <p className="font-semibold text-gold">{hovered.name || "Unnamed node"}</p>
-      <p className="text-muted">{KIND_LABEL[hovered.kind]}</p>
-      {hovered.stats.map((line, at) => (
-        <p key={at}>{line}</p>
+      <p className="font-display font-semibold text-gold">{hovered.name || "Unnamed node"}</p>
+      <p className="text-xs text-muted">{KIND_LABEL[hovered.kind]}</p>
+      {hovered.stats.map((line, index) => (
+        <p key={index}>{line}</p>
       ))}
-      {preview && !overLimit(hovered.id) && (
+      {preview && !overLimit && (
         <div className="mt-2 border-t border-line pt-2">
           <p className="font-semibold">
-            Tree stats if you {allocated.has(hovered.id) ? "remove" : "allocate"}
+            Stats if you {click.cut.length > 0 ? "remove" : "allocate"}
           </p>
-          <Changes rows={preview.slice(0, TIP_CHANGES)} label="Tree stats after the click" />
+          <Changes rows={preview.slice(0, TIP_CHANGES)} label="Stats after the click" />
           {preview.length > TIP_CHANGES && (
             <p className="text-muted">
               and {preview.length - TIP_CHANGES} more, in the stats panel
@@ -307,130 +410,107 @@ export function TreeWorkspace({
           )}
         </div>
       )}
-      <p className="mt-2 text-muted">
-        {readOnly || !setup
-          ? readOnly
-            ? allocated.has(hovered.id)
-              ? "Your character has this."
-              : "Your character does not have this."
-            : "Choose a class to allocate nodes."
-          : allocated.has(hovered.id)
-            ? setup.roots.includes(hovered.id)
-              ? "Your tree starts here."
-              : `Click to remove (refunds ${refundText(graph, [...(previewCut ?? [])])}).`
-            : overLimit(hovered.id)
-              ? overLimit(hovered.id)
-              : previewAdd?.size
-                ? `Click to allocate (${count(previewAdd.size, "point")}).`
-                : "Nothing you have allocated leads here."}
-      </p>
+      <p className="mt-2 text-muted">{hint(hovered.id)}</p>
     </>
   );
 
   const choose = (change: Partial<Planner>) => {
     if (tab.kind === "planner") tab.onChange({ ...tab.planner, ...change });
   };
-  const centre = (
-    <div className="flex w-max items-end gap-2 border border-line bg-surface/95 p-1 text-xs">
+  const over = Math.max(0, points.main - DEFAULT_BUDGET.main);
+  const summary = (
+    <p data-testid="plan-summary" className="px-1 text-sm font-semibold">
+      {setup
+        ? `${points.main} of ${DEFAULT_BUDGET.main} points · ${points.ascendancy} of ${DEFAULT_BUDGET.ascendancy} ascendancy${over > 0 ? ` · ${over} over the limit` : ""}`
+        : own
+          ? "This build's class is not on the tree."
+          : "Choose a class to start."}
+    </p>
+  );
+  const controls = (
+    <div className="flex w-max flex-col gap-1 border border-line bg-surface/90 p-2 text-xs">
       {tab.kind === "character" ? (
-        <p className="px-2 py-1 text-sm">
+        <p className="px-1 text-sm">
           {className ?? "Unknown class"}
           {ascendancyName ? ` · ${ascendancyName}` : " · no ascendancy"}
+          {tab.character.build.level ? ` · level ${tab.character.build.level}` : ""}
         </p>
       ) : (
-        <>
-          <label className="flex flex-col">
-            Class
-            <select
-              className="w-32 border border-line bg-background p-1 text-sm"
-              value={tab.planner.className}
-              onChange={(event) => choose({ className: event.target.value, ascendancy: "" })}
-            >
-              <option value="">Pick one</option>
-              {tree.classes.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col">
-            Ascendancy
-            <select
-              className="w-40 border border-line bg-background p-1 text-sm"
-              value={tab.planner.ascendancy}
-              disabled={ascendancies.length === 0}
-              onChange={(event) => choose({ ascendancy: event.target.value })}
-            >
-              <option value="">None</option>
-              {ascendancies.map((a) => (
-                <option key={a.id}>{a.name}</option>
-              ))}
-            </select>
-          </label>
-          {tab.planner.ascendancy && (
-            <button
-              type="button"
-              className="border border-line p-1 text-sm hover:border-gold"
-              aria-label="Remove ascendancy"
-              onClick={() => choose({ ascendancy: "" })}
-            >
-              Remove
-            </button>
-          )}
-        </>
+        <div className="flex gap-1">
+          <select
+            aria-label="Class"
+            className="w-28 border border-line bg-background p-1 text-sm"
+            value={tab.planner.className}
+            onChange={(event) => choose({ className: event.target.value, ascendancy: "" })}
+          >
+            <option value="">Class…</option>
+            {tree.classes.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Ascendancy"
+            className="w-40 border border-line bg-background p-1 text-sm"
+            value={tab.planner.ascendancy}
+            disabled={ascendancies.length === 0}
+            onChange={(event) => choose({ ascendancy: event.target.value })}
+          >
+            <option value="">No ascendancy</option>
+            {ascendancies.map((a) => (
+              <option key={a.id}>{a.name}</option>
+            ))}
+          </select>
+        </div>
       )}
+      {summary}
     </div>
   );
 
-  const shown = byId.get(selectedId ?? hoveredId ?? -1);
-  const listed = found.slice(0, MAX_LISTED);
-
+  const small =
+    "border border-line bg-surface/90 px-2 py-1 text-sm text-gold hover:border-gold disabled:opacity-40";
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <label htmlFor={searchId} className="font-semibold">
+    <div className="flex flex-col gap-2 [--map-height:calc(100dvh-10.5rem)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <label htmlFor={`${id}-search`} className="sr-only">
           Search the tree
         </label>
         <input
-          id={searchId}
+          id={`${id}-search`}
           type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setAt(-1);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            goTo(event.shiftKey ? -1 : 1);
+          }}
           autoComplete="off"
           spellCheck={false}
-          placeholder="For example: maximum life, lightning damage, Zealot's Oath"
-          className="w-full border border-line bg-background p-2"
+          placeholder="Search stats, separated by commas: maximum life, lightning damage"
+          className="min-w-64 flex-1 border border-line bg-background p-2"
         />
-        <div role="group" aria-label="Kinds of node" className="flex flex-wrap gap-2">
-          {CHIPS.map((kind) => {
-            const on = kinds.includes(kind);
-            return (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={on}
-                className={`btn btn-quiet ${on ? "border-gold text-gold" : ""}`}
-                onClick={() => setKinds(on ? kinds.filter((k) => k !== kind) : [...kinds, kind])}
-              >
-                {on && <span aria-hidden>✓ </span>}
-                {KIND_LABEL[kind]}
-              </button>
-            );
-          })}
-        </div>
         <p role="status" className="text-sm text-muted">
           {matches === null
-            ? "Type to light up matching nodes."
+            ? ""
             : found.length === 0
-              ? classChoice && !setup?.ascendancy
+              ? setup && !setup.ascendancy
                 ? "No matches. Ascendancy nodes are searched once you choose an ascendancy."
                 : "No matches"
-              : `${found.length} ${found.length === 1 ? "match" : "matches"}${found.length > MAX_LISTED ? `, the first ${MAX_LISTED} listed` : ""}`}
+              : `${found.length} ${found.length === 1 ? "match" : "matches"}${terms.length > 1 ? ` (${terms.map((t) => `${t.term} ${t.count}`).join(", ")})` : ""}. Enter goes to the next.`}
+          {current && (
+            <span className="sr-only">
+              {` ${at + 1} of ${found.length}: ${current.name}, ${KIND_LABEL[current.kind]}. ${current.stats.join(". ")}`}
+            </span>
+          )}
         </p>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="flex min-w-0 flex-col">
           {tabBar}
           <div id="tree-panel" role="tabpanel" aria-labelledby={tabId}>
@@ -438,173 +518,122 @@ export function TreeWorkspace({
               nodes={layout.nodes}
               bounds={bounds}
               allocated={allocated}
+              added={own ? plan.added : undefined}
+              removed={own ? plan.removed : undefined}
               matches={matches}
               selectedId={selectedId}
               hoveredId={hoveredId}
               focus={focus}
               start={MIDDLE}
               tooltip={tooltip}
-              centre={{ y: layout.top, content: centre }}
+              controls={{ place: setup ? "corner" : "middle", content: controls }}
               onHover={setHoveredId}
               previewAdd={previewAdd}
               previewCut={previewCut}
-              pinned={kept}
-              onSelect={(id) => {
-                setSelectedId(id);
-                if (id !== null) toggle(id);
+              locked={locked}
+              art={art}
+              portrait={portrait}
+              onSelect={(node) => {
+                setSelectedId(node);
+                if (node !== null) toggle(node);
               }}
-            />
+              onLock={lock}
+            >
+              <div className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] flex-col items-start gap-1">
+                {detached.size > 0 && (
+                  <p className="border border-danger bg-surface/95 px-2 py-1 text-sm">
+                    A locked branch ({count(detached.size, "node")}) is cut off from your start.
+                    Click it to join it the shortest way, or draw another way to it.
+                  </p>
+                )}
+                <p
+                  data-testid="plan-notice"
+                  role="status"
+                  aria-live="polite"
+                  className={noticeState.text ? "bg-surface/90 px-2 py-1 text-sm" : "sr-only"}
+                >
+                  <span key={noticeState.n}>{noticeState.text}</span>
+                </p>
+                <div className="pointer-events-auto flex flex-wrap gap-1">
+                  <button type="button" className={small} disabled={!plan.canUndo} onClick={undo}>
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    className={small}
+                    disabled={!setup}
+                    onClick={() => {
+                      plan.reset();
+                      setNotice(own ? "Back to your character as it is." : "Plan cleared.");
+                    }}
+                  >
+                    {own ? "Reset to my character" : "Clear plan"}
+                  </button>
+                  {!own && character?.build.className && (
+                    <button type="button" className={small} onClick={copyCharacter}>
+                      Start from my character
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={small}
+                    disabled={!setup || !onSaveAs}
+                    title={
+                      onSaveAs ? undefined : "Delete a tab first: there is no room for another"
+                    }
+                    onClick={() =>
+                      onSaveAs?.({
+                        name: own
+                          ? `${className} ${points.main} points`
+                          : `${tab.planner.name ?? className} copy`,
+                        className: className ?? "",
+                        ascendancy: ascendancyName ?? "",
+                        nodes: [...allocated],
+                        locked: [...locked],
+                      })
+                    }
+                  >
+                    Save as a new tab
+                  </button>
+                </div>
+              </div>
+            </TreeCanvas>
           </div>
-
-          <ul aria-label="Node colours" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            {Object.values(THEMES).map((theme) => (
-              <li key={theme.label} className="flex items-center gap-1">
-                <span
-                  aria-hidden
-                  className="inline-block h-3 w-3 rounded-full"
-                  style={{ background: theme.colour }}
-                />
-                {theme.label}
-              </li>
-            ))}
-          </ul>
         </div>
-        {/* From the top of the tabs to the foot of a 65vh map. */}
-        <div className="lg:max-h-[calc(65vh+2.75rem)] lg:overflow-y-auto">
+        {/* As tall as the tabs and the map beside it. */}
+        <div className="lg:max-h-[calc(var(--map-height)+2.5rem)] lg:overflow-y-auto">
           <TreeStats
             rows={rows}
-            changed={comparable ? changed : []}
-            preview={previewId !== null && overLimit(previewId) ? null : preview}
+            changed={changed}
+            preview={overLimit ? null : preview}
+            gear={gear ? { on: withGear, left: gear.left, onChange: onWithGear } : undefined}
           />
         </div>
       </div>
 
-      <p data-testid="plan-summary" className="font-semibold">
-        {setup
-          ? readOnly
-            ? `Your character: ${points.main} points, ${points.ascendancy} ascendancy points.`
-            : `${points.main} of ${DEFAULT_BUDGET.main} points · ${points.ascendancy} of ${DEFAULT_BUDGET.ascendancy} ascendancy points${points.main > DEFAULT_BUDGET.main ? ` · ${points.main - DEFAULT_BUDGET.main} over the limit` : ""}`
-          : readOnly
-            ? "This build's class is not on the tree."
-            : "Choose a class in the middle of the tree to start."}
-      </p>
-      {!readOnly && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="btn btn-quiet"
-            disabled={!plan.canUndo}
-            onClick={() => {
-              plan.undo();
-              setLast(null);
-              setNotice("Undid the last change.");
-            }}
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet"
+      <div>
+        <button
+          type="button"
+          className="text-sm font-semibold text-gold hover:underline"
+          aria-expanded={filling}
+          aria-controls={`${id}-fill`}
+          onClick={() => setFilling(!filling)}
+        >
+          <span aria-hidden>{filling ? "▾" : "▸"} </span>
+          Fill the tree for me
+        </button>
+        <div id={`${id}-fill`} hidden={!filling} className="mt-2 max-w-3xl">
+          <OptimizePanel
+            keys={weighable}
+            hasAscendancy={Boolean(setup?.ascendancy)}
+            busy={search !== null}
             disabled={!setup}
-            onClick={() => {
-              plan.reset();
-              setNotice("Plan cleared.");
-            }}
-          >
-            Clear plan
-          </button>
-          {character?.build.className && (
-            <button type="button" className="btn btn-quiet" onClick={copyCharacter}>
-              Start from my character
-            </button>
-          )}
+            last={last}
+            onFill={fill}
+            onCancel={() => search?.cancel()}
+          />
         </div>
-      )}
-      <p data-testid="plan-notice" role="status" aria-live="polite" className="text-sm text-muted">
-        <span key={noticeState.n}>{noticeState.text}</span>
-      </p>
-
-      {!readOnly && (
-        <OptimizePanel
-          keys={weighable}
-          hasAscendancy={Boolean(setup?.ascendancy)}
-          busy={search !== null}
-          disabled={!setup}
-          last={last}
-          onFill={fill}
-          onCancel={() => search?.cancel()}
-        />
-      )}
-
-      <section aria-label="Selected node">
-        <Panel>
-          {shown ? (
-            <>
-              <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold text-gold">
-                {shown.name || "Unnamed node"}
-              </h2>
-              <p className="mb-2 text-sm text-muted">
-                <span>{KIND_LABEL[shown.kind]}</span>
-                {shown.ascendancy ? ` · Ascendancy ${shown.ascendancy}` : ""}
-                {setup ? ` · ${allocated.has(shown.id) ? "Allocated" : "Not allocated"}` : ""}
-              </p>
-              {shown.stats.length > 0 ? (
-                <ul className="flex flex-col gap-1">
-                  {shown.stats.map((line, at) => (
-                    <li key={at}>{line}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted">No effect text.</p>
-              )}
-              {setup && !readOnly && (
-                <NodeActions
-                  reason={notAllocatableBecause(graph, setup, shown.id) ?? overLimit(shown.id)}
-                  allocated={allocated.has(shown.id)}
-                  isRoot={setup.roots.includes(shown.id)}
-                  add={pathTo(graph, allocated, setup, shown.id)?.length ?? null}
-                  refund={refundText(graph, release(graph, allocated, setup, shown.id).removed)}
-                  onAllocate={() => toggle(shown.id)}
-                  onRemove={() => toggle(shown.id)}
-                  kept={kept.has(shown.id)}
-                  onKeep={() =>
-                    setPinned((was) => {
-                      const next = new Set(was);
-                      if (next.has(shown.id)) next.delete(shown.id);
-                      else next.add(shown.id);
-                      return next;
-                    })
-                  }
-                />
-              )}
-            </>
-          ) : (
-            <p className="text-muted">
-              Click or hover a node, or pick a search result, to read it.
-            </p>
-          )}
-        </Panel>
-      </section>
-
-      {listed.length > 0 && (
-        <ul aria-label="Search results" className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-          {listed.map((node) => (
-            <li key={node.id}>
-              <button
-                type="button"
-                className="w-full border border-line p-2 text-left hover:border-gold"
-                onClick={() => {
-                  setSelectedId(node.id);
-                  setFocus((was) => ({ id: node.id, seq: (was?.seq ?? 0) + 1 }));
-                }}
-              >
-                {node.name || "Unnamed node"}
-                <span className="ml-2 text-sm text-muted">{KIND_LABEL[node.kind]}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
     </div>
   );
 }
@@ -641,46 +670,3 @@ const statsOf = (byId: ReadonlyMap<number, { stats: readonly string[] }>, ids: I
   [...ids].flatMap((id) => byId.get(id)?.stats ?? []);
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-/** The buttons for the same action as a click, which keyboard and touch users can reach. */
-function NodeActions(props: {
-  reason: string | null;
-  allocated: boolean;
-  isRoot: boolean;
-  add: number | null;
-  refund: string;
-  onAllocate(): void;
-  onRemove(): void;
-  kept: boolean;
-  onKeep(): void;
-}) {
-  if (props.reason) return <p className="mt-2 text-sm text-muted">{props.reason}</p>;
-  if (props.isRoot) return <p className="mt-2 text-sm text-muted">Your tree starts here.</p>;
-  if (props.allocated) {
-    return (
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className="btn btn-quiet" onClick={props.onRemove}>
-          Remove (refunds {props.refund})
-        </button>
-        <button
-          type="button"
-          className="btn btn-quiet"
-          aria-pressed={props.kept}
-          onClick={props.onKeep}
-        >
-          {props.kept ? "Keeping this node when filling" : "Keep this node when filling"}
-        </button>
-      </div>
-    );
-  }
-  if (props.add === null) {
-    return (
-      <p className="mt-2 text-sm text-muted">Nothing you have allocated leads to this node.</p>
-    );
-  }
-  return (
-    <button type="button" className="btn btn-quiet mt-2" onClick={props.onAllocate}>
-      Allocate ({count(props.add, "point")})
-    </button>
-  );
-}

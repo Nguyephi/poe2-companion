@@ -54,7 +54,34 @@ async function search() {
   }
   return box;
 }
-const results = () => screen.getByRole("list", { name: "Search results" });
+const theMap = () => screen.getByLabelText(/Passive tree map/);
+const tip = () => screen.getByRole("tooltip");
+/** Searches and goes to the first match: the map centres on it, at 400 by 300 in the test's canvas. */
+async function goTo(text: string) {
+  const box = await search();
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.keyDown(box, { key: "Enter" });
+}
+const clickMap = (x = 400, y = 300) => {
+  fireEvent.pointerDown(theMap(), { clientX: x, clientY: y, pointerId: 1, button: 0 });
+  fireEvent.pointerUp(theMap(), { clientX: x, clientY: y, pointerId: 1, button: 0 });
+};
+const hoverMap = (x = 400, y = 300) =>
+  fireEvent.pointerMove(theMap(), { clientX: x, clientY: y, pointerId: 1 });
+const press = (key: string, extra = {}) => fireEvent.keyDown(document.body, { key, ...extra });
+const newTab = (name?: string) => {
+  fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+  const box = screen.getByLabelText("Name the new tab");
+  if (name !== undefined) fireEvent.change(box, { target: { value: name } });
+  fireEvent.click(screen.getByRole("button", { name: "Create tab" }));
+};
+/** Where another node is once the map is centred on one, at the zoom the search goes to. */
+const onMap = (centre: { x: number; y: number }, other: { x: number; y: number }) => ({
+  x: 400 + (other.x - centre.x) * 0.35,
+  y: 300 + (other.y - centre.y) * 0.35,
+});
+const pointsUsed = () =>
+  Number(/^(\d+) of 123/.exec(screen.getByTestId("plan-summary").textContent ?? "")?.[1]);
 const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 const chooseClass = (value: string) =>
   fireEvent.change(screen.getByLabelText("Class"), { target: { value } });
@@ -83,17 +110,43 @@ describe("Passive tree viewer", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
-  it("lists what matches, with a count, and shows a node's text when it is picked", async () => {
+  it("counts what matches, and Enter goes to it and shows its text beside it", async () => {
     show();
-    fireEvent.change(await search(), { target: { value: "zealot's oath" } });
+    await goTo("zealot's oath");
 
-    expect(await screen.findByText("1 match")).toBeInTheDocument();
-    fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
+    expect(screen.getByText(/^1 match\./)).toBeInTheDocument();
+    expect(tip()).toHaveTextContent("Zealot's Oath");
+    expect(tip()).toHaveTextContent("Keystone");
+    expect(tip()).toHaveTextContent("Energy Shield does not Recharge");
+    // Read out for those who cannot see the map.
+    expect(screen.getByText(/1 of 1: Zealot's Oath, Keystone/)).toBeInTheDocument();
+  });
 
-    const detail = screen.getByRole("region", { name: "Selected node" });
-    expect(within(detail).getByText("Zealot's Oath")).toBeInTheDocument();
-    expect(within(detail).getByText("Keystone")).toBeInTheDocument();
-    expect(detail).toHaveTextContent("Energy Shield does not Recharge");
+  it("searches several stats at once, separated by commas, with a count for each", async () => {
+    show();
+    fireEvent.change(await search(), { target: { value: "attack speed, maximum life" } });
+    expect(
+      await screen.findByText(/\d+ matches \(attack speed \d+, maximum life \d+\)/),
+    ).toBeInTheDocument();
+  });
+
+  it("goes to the next match with Enter, and back with Shift and Enter", async () => {
+    show();
+    await goTo("maximum life");
+    const box = await search();
+    expect(screen.getByText(/^1 of \d+: /)).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByText(/^2 of \d+: /)).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(screen.getByText(/^1 of \d+: /)).toBeInTheDocument();
+  });
+
+  it("shows only the search above the tree: no filters, legend, results or node panel", async () => {
+    show();
+    fireEvent.change(await search(), { target: { value: "life" } });
+    expect(screen.queryByRole("button", { name: "Keystone" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Search results" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Selected node" })).not.toBeInTheDocument();
   });
 
   it("matches words anywhere in a node's text, and says when nothing matches", async () => {
@@ -107,21 +160,7 @@ describe("Passive tree viewer", () => {
     expect(await screen.findByText("No matches")).toBeInTheDocument();
   });
 
-  it("limits the list to the kinds chosen", async () => {
-    show();
-    fireEvent.change(await search(), { target: { value: "life" } });
-    const all = within(results()).getAllByRole("button").length;
-
-    const chip = screen.getByRole("button", { name: "Keystone", pressed: false });
-    fireEvent.click(chip);
-
-    expect(screen.getByRole("button", { name: "Keystone", pressed: true })).toBeInTheDocument();
-    const only = within(results()).getAllByRole("button");
-    expect(only.length).toBeLessThan(all);
-    for (const button of only) expect(button).toHaveTextContent("Keystone");
-  });
-
-  it("opens on the character, which can be read but not changed", async () => {
+  it("opens on the character, with the most points a character can have to spend", async () => {
     storeSampleCharacter();
     show();
     await search();
@@ -130,10 +169,75 @@ describe("Passive tree viewer", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByTestId("plan-summary")).toHaveTextContent(/Your character: [1-9]\d* points/);
-    expect(screen.queryByRole("button", { name: "Fill the tree" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("plan-summary")).toHaveTextContent(
+      /^[1-9]\d* of 123 points · \d of 8 ascendancy/,
+    );
     expect(screen.queryByLabelText("Class")).not.toBeInTheDocument();
+  });
+
+  it("tries out points on the character without changing the character, and goes back", async () => {
+    storeSampleCharacter();
+    const stored = localStorage.getItem("poe2-character");
+    show();
+    await goTo("zealot's oath");
+    const before = pointsUsed();
+    clickMap();
+    expect(pointsUsed()).toBeGreaterThan(before);
+    expect(localStorage.getItem("poe2-character")).toBe(stored);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to my character" }));
+    expect(pointsUsed()).toBe(before);
+  });
+
+  it("saves the tried-out character as a tab, once its name is confirmed", async () => {
+    storeSampleCharacter();
+    show();
+    await goTo("zealot's oath");
+    clickMap();
+    const points = pointsUsed();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new tab" }));
+    const box = screen.getByLabelText("Save this tree as");
+    expect(box).toHaveValue(`Shadow ${points} points`);
+    expect(screen.queryByRole("tab", { name: "Oath test" })).not.toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "Oath test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save tab" }));
+
+    expect(screen.getByRole("tab", { name: "Oath test" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Class")).toHaveValue("Shadow");
+    expect(pointsUsed()).toBe(points);
+  });
+
+  it("makes no tab when the name is cancelled, and none without a name", async () => {
+    show();
+    await search();
+    fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+    const box = screen.getByLabelText("Name the new tab");
+    fireEvent.change(box, { target: { value: "  " } });
+    expect(screen.getByRole("button", { name: "Create tab" })).toBeDisabled();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByLabelText("Name the new tab")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  });
+
+  it("renames a tab on a double click or F2, and keeps the name for the next visit", async () => {
+    const view = show();
+    await search();
+    fireEvent.doubleClick(screen.getByRole("tab", { name: "Planner 1" }));
+    const box = () => screen.getByLabelText(/^New name for/);
+    fireEvent.change(box(), { target: { value: "Bow test" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(screen.getByRole("tab", { name: "Bow test" })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Bow test" }), { key: "F2" });
+    fireEvent.change(box(), { target: { value: "Never mind" } });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.getByRole("tab", { name: "Bow test" })).toBeInTheDocument();
+
+    view.unmount();
+    show();
+    await search();
+    expect(screen.getByRole("tab", { name: "Bow test" })).toBeInTheDocument();
   });
 
   it("follows the character when PoB2 sends a newer build", async () => {
@@ -167,7 +271,7 @@ describe("Passive tree viewer", () => {
     await search();
     chooseClass("Shadow");
 
-    fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+    newTab();
     expect(screen.getByRole("tab", { name: "Planner 2" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("Class")).toHaveValue("");
 
@@ -238,7 +342,7 @@ describe("Passive tree viewer", () => {
     show();
     await search();
     expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+    newTab();
     fireEvent.click(screen.getByRole("button", { name: "Delete Planner 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 1" }));
 
@@ -246,23 +350,17 @@ describe("Passive tree viewer", () => {
     expect(screen.getByRole("tab", { name: "Planner 2" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("shows in the hover box how the tree's stats would change, and again after a click", async () => {
+  it("shows in the hover box how the stats would change, and again after a click", async () => {
     show();
     await search();
     chooseClass("Shadow");
-    fireEvent.change(await search(), { target: { value: "zealot's oath" } });
-    fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
-    const map = screen.getByLabelText(/Passive tree map/);
-    const at = { clientX: 400, clientY: 300, pointerId: 1, button: 0 };
-
-    fireEvent.pointerMove(map, at);
-    const tip = () => screen.getByRole("tooltip");
-    expect(within(tip()).getByText("Tree stats if you allocate")).toBeInTheDocument();
+    await goTo("zealot's oath");
+    hoverMap();
+    expect(within(tip()).getByText("Stats if you allocate")).toBeInTheDocument();
     expect(within(tip()).getAllByRole("listitem").length).toBeGreaterThan(0);
 
-    fireEvent.pointerDown(map, at);
-    fireEvent.pointerUp(map, at);
-    expect(within(tip()).getByText("Tree stats if you remove")).toBeInTheDocument();
+    clickMap();
+    expect(within(tip()).getByText("Stats if you remove")).toBeInTheDocument();
   });
 
   it("leaves focus on the dropdown after the open tab was clicked", async () => {
@@ -278,7 +376,7 @@ describe("Passive tree viewer", () => {
   it("does not delete a planner on a double click", async () => {
     show();
     await search();
-    fireEvent.click(screen.getByRole("button", { name: "New planner" }));
+    newTab();
     const trash = () => screen.getByRole("button", { name: /delete Planner 2$/i });
     fireEvent.click(trash(), { detail: 1 });
     fireEvent.click(trash(), { detail: 2 });
@@ -292,32 +390,30 @@ describe("Passive tree viewer", () => {
     expect(screen.getByRole("tab", { name: "My character" })).toHaveFocus();
   });
 
-  it("chooses an ascendancy in the middle of the map, and takes it away again", async () => {
+  it("chooses a class in the middle of the map, then an ascendancy, and takes it away", async () => {
     show();
     await search();
     expect(screen.getByLabelText("Ascendancy")).toBeDisabled();
     chooseClass("Shadow");
-    expect(screen.queryByRole("button", { name: "Remove ascendancy" })).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Ascendancy"), { target: { value: "Assassin" } });
-    expect(screen.getByText("Ascendancy points")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Remove ascendancy" }));
+    const pick = (value: string) =>
+      fireEvent.change(screen.getByLabelText("Ascendancy"), { target: { value } });
+    pick("Assassin");
+    expect(screen.getByLabelText("Ascendancy")).toHaveValue("Assassin");
+    pick("");
     expect(screen.getByLabelText("Ascendancy")).toHaveValue("");
-    expect(screen.queryByText("Ascendancy points")).not.toBeInTheDocument();
   });
 
   it("shows a node's stats beside the pointer while it is over the node", async () => {
     show();
-    fireEvent.change(await search(), { target: { value: "zealot's oath" } });
-    fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
-    const map = screen.getByLabelText(/Passive tree map/);
+    await goTo("zealot's oath");
+    fireEvent.pointerLeave(theMap());
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
-    fireEvent.pointerMove(map, { clientX: 401, clientY: 301, pointerId: 1 });
-    const tip = screen.getByRole("tooltip");
-    expect(tip).toHaveTextContent("Zealot's Oath");
-    expect(tip).toHaveTextContent("Energy Shield does not Recharge");
+    hoverMap(401, 301);
+    expect(tip()).toHaveTextContent("Zealot's Oath");
+    expect(tip()).toHaveTextContent("Energy Shield does not Recharge");
 
-    fireEvent.pointerLeave(map);
+    fireEvent.pointerLeave(theMap());
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
@@ -340,59 +436,37 @@ describe("Passive tree viewer", () => {
   });
 
   describe("pointer and keyboard on the map", () => {
-    const map = () => screen.getByLabelText(/Passive tree map/);
+    const map = theMap;
     const pointer = (
       type: "pointerDown" | "pointerUp" | "pointerMove",
       x: number,
       y: number,
       extra = {},
     ) => fireEvent[type](map(), { clientX: x, clientY: y, pointerId: 1, button: 0, ...extra });
-    const detail = () => screen.getByRole("region", { name: "Selected node" });
 
-    async function pickZealot() {
-      fireEvent.change(await search(), { target: { value: "zealot's oath" } });
-      fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
-    }
-
-    it("selects the node under a click, and clears the selection on empty space", async () => {
+    it("does nothing on empty space", async () => {
       show();
-      await pickZealot();
-      // Picking centres the map on the node: the middle of the 800 by 600 default canvas.
-      pointer("pointerDown", 5, 5);
-      pointer("pointerUp", 5, 5);
-      expect(detail()).toHaveTextContent("Click or hover a node");
-
-      pointer("pointerDown", 400, 300);
-      pointer("pointerUp", 400, 300);
-      expect(detail()).toHaveTextContent("Zealot's Oath");
+      await search();
+      chooseClass("Shadow");
+      await goTo("zealot's oath");
+      clickMap(5, 5);
+      expect(pointsUsed()).toBe(0);
+      expect(screen.getByTestId("plan-notice")).toHaveTextContent("");
     });
 
-    it("hovers a node, and lets go when the pointer leaves", async () => {
+    it("does not allocate after a drag, nor on a right click", async () => {
       show();
-      await pickZealot();
-      pointer("pointerDown", 5, 5);
-      pointer("pointerUp", 5, 5);
-
-      pointer("pointerMove", 402, 301);
-      expect(detail()).toHaveTextContent("Zealot's Oath");
-      fireEvent.pointerLeave(map());
-      expect(detail()).toHaveTextContent("Click or hover a node");
-    });
-
-    it("does not select after a drag, nor on a right click", async () => {
-      show();
-      await pickZealot();
-      pointer("pointerDown", 5, 5);
-      pointer("pointerUp", 5, 5);
-
+      await search();
+      chooseClass("Shadow");
+      await goTo("zealot's oath");
       pointer("pointerDown", 400, 300);
       pointer("pointerMove", 460, 300);
       pointer("pointerUp", 460, 300);
-      expect(detail()).toHaveTextContent("Click or hover a node");
+      expect(pointsUsed()).toBe(0);
 
-      pointer("pointerDown", 400, 300, { button: 2 });
-      pointer("pointerUp", 400, 300, { button: 2 });
-      expect(detail()).toHaveTextContent("Click or hover a node");
+      pointer("pointerDown", 460, 300, { button: 2 });
+      pointer("pointerUp", 460, 300, { button: 2 });
+      expect(pointsUsed()).toBe(0);
     });
 
     it("keeps the scroll for zooming, and leaves the browser's own zoom keys alone", async () => {
@@ -407,19 +481,17 @@ describe("Passive tree viewer", () => {
       expect(fireEvent.keyDown(map(), { key: "+" })).toBe(false);
     });
 
-    it("moves focus to the node's text after a result is picked", async () => {
+    it("allocates and removes the found node with Enter on the map", async () => {
       show();
-      await pickZealot();
-      expect(screen.getByRole("heading", { name: "Zealot's Oath" })).toHaveFocus();
+      await search();
+      chooseClass("Shadow");
+      await goTo("zealot's oath");
+      fireEvent.keyDown(map(), { key: "Enter" });
+      const path = pointsUsed();
+      expect(path).toBeGreaterThan(0);
+      fireEvent.keyDown(map(), { key: "Enter" });
+      expect(pointsUsed()).toBe(path - 1);
     });
-  });
-
-  it("marks a chip that is on with more than colour", async () => {
-    show();
-    await search();
-    const chip = screen.getByRole("button", { name: "Keystone", pressed: false });
-    fireEvent.click(chip);
-    expect(screen.getByRole("button", { name: "Keystone", pressed: true })).toHaveTextContent("✓");
   });
 
   it("announces the loading text", () => {
@@ -428,20 +500,10 @@ describe("Passive tree viewer", () => {
   });
 
   describe("planning", () => {
-    const map = () => screen.getByLabelText(/Passive tree map/);
-    const click = (x: number, y: number) => {
-      fireEvent.pointerDown(map(), { clientX: x, clientY: y, pointerId: 1, button: 0 });
-      fireEvent.pointerUp(map(), { clientX: x, clientY: y, pointerId: 1, button: 0 });
-    };
-    const summary = () => screen.getByTestId("plan-summary");
+    const click = clickMap;
     const notice = () => screen.getByTestId("plan-notice");
-    const used = () => Number(/^(\d+) of 123/.exec(summary().textContent ?? "")?.[1]);
-
-    /** Picks Zealot's Oath from the results: the map centres on it. */
-    async function pickZealot() {
-      fireEvent.change(await search(), { target: { value: "zealot's oath" } });
-      fireEvent.click(within(results()).getByRole("button", { name: /Zealot's Oath/ }));
-    }
+    const used = pointsUsed;
+    const pickZealot = () => goTo("zealot's oath");
 
     it("allocates the path to a node by clicking it, and counts the points", async () => {
       storeSampleCharacter();
@@ -469,19 +531,69 @@ describe("Passive tree viewer", () => {
       expect(used()).toBe(path - 1);
     });
 
-    it("does the same from the buttons in the node's panel, which keyboard users can reach", async () => {
-      storeSampleCharacter();
-      show();
-      await planFromCharacter();
-      await pickZealot();
-      const before = used();
+    describe("locking a node", () => {
+      /** A planner with the way to Zealot's Oath allocated and the node locked. */
+      async function lockZealot() {
+        show();
+        await search();
+        chooseClass("Shadow");
+        await pickZealot();
+        hoverMap();
+        press("l");
+      }
 
-      const detail = screen.getByRole("region", { name: "Selected node" });
-      fireEvent.click(within(detail).getByRole("button", { name: /^Allocate \(\d+ points?\)$/ }));
-      const path = used();
-      expect(path).toBeGreaterThan(before);
-      fireEvent.click(within(detail).getByRole("button", { name: "Remove (refunds 1 point)" }));
-      expect(used()).toBe(path - 1);
+      it("allocates and locks the hovered node with L, and keeps it from a click", async () => {
+        await lockZealot();
+        const path = used();
+        expect(path).toBeGreaterThan(0);
+        expect(notice()).toHaveTextContent(/Locked Zealot's Oath, allocating \d+ nodes/);
+        expect(tip()).toHaveTextContent(/Locked\. Press L or right-click to unlock/);
+
+        click();
+        expect(used()).toBe(path);
+        expect(notice()).toHaveTextContent(/This node is locked/);
+      });
+
+      it("keeps the locked node when the way to it is removed, and joins it again on a click", async () => {
+        await lockZealot();
+        const path = used();
+        // Its neighbour on the way there: removing it cuts Zealot's Oath off.
+        const oath = passiveTree.nodes.find((n) => n.name === "Zealot's Oath");
+        const saved = JSON.parse(
+          localStorage.getItem("poe2-tree-plan:planner:1:Shadow") ?? "{}",
+        ) as {
+          nodes: number[];
+        };
+        const before = passiveTree.nodes.find(
+          (n) => oath?.links.includes(n.id) && saved.nodes.includes(n.id),
+        );
+        if (!oath || !before) throw new Error("no way to Zealot's Oath");
+        const { x, y } = onMap(oath, before);
+        click(x, y);
+
+        expect(used()).toBe(path - 1);
+        expect(screen.getByText(/locked branch \(1 node\) is cut off/)).toBeInTheDocument();
+        click();
+        expect(used()).toBe(path);
+        expect(screen.queryByText(/is cut off/)).not.toBeInTheDocument();
+      });
+
+      it("unlocks with L again, and locks with a right click", async () => {
+        await lockZealot();
+        press("l");
+        expect(notice()).toHaveTextContent("Unlocked Zealot's Oath.");
+        fireEvent.contextMenu(theMap(), { clientX: 400, clientY: 300 });
+        expect(notice()).toHaveTextContent(/^Locked Zealot's Oath/);
+      });
+
+      it("does not lock while typing, and undoes with Ctrl and Z", async () => {
+        await lockZealot();
+        const said = notice().textContent;
+        fireEvent.keyDown(await search(), { key: "l" });
+        expect(notice()).toHaveTextContent(said ?? "");
+        press("z", { ctrlKey: true });
+        expect(used()).toBe(0);
+      });
     });
 
     it("keeps a planner's tree for the next visit", async () => {
@@ -540,6 +652,33 @@ describe("Passive tree viewer", () => {
         expect(changed).toHaveTextContent(/[+-]\d/);
       });
 
+      it("adds the character's gear when asked, for every tab", async () => {
+        storeSampleCharacter();
+        show();
+        await search();
+        const lines = () =>
+          within(screen.getByRole("group", { name: "Stat totals" })).getAllByRole("listitem")
+            .length;
+        const treeOnly = lines();
+        fireEvent.click(screen.getByRole("button", { name: "With my gear", pressed: false }));
+        expect(lines()).toBeGreaterThan(treeOnly);
+        expect(
+          screen.getByRole("region", { name: "Stats from the tree and gear" }),
+        ).toHaveTextContent(/equipped gear/);
+
+        openTab("Planner 1");
+        expect(screen.getByRole("button", { name: "With my gear" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+      });
+
+      it("offers no gear without a character", async () => {
+        show();
+        await search();
+        expect(screen.queryByRole("button", { name: "With my gear" })).not.toBeInTheDocument();
+      });
+
       it("filters the stats by words, and says when none match", async () => {
         storeSampleCharacter();
         show();
@@ -557,7 +696,7 @@ describe("Passive tree viewer", () => {
         show();
         await planFromCharacter();
         await pickZealot();
-        fireEvent.pointerMove(map(), { clientX: 402, clientY: 301 });
+        hoverMap(402, 301);
         const list = within(panel()).getByRole("list", { name: "If you click this node" });
         expect(list).toHaveTextContent(/\(\+\d|\(gained\)/);
       });
@@ -581,6 +720,8 @@ describe("Passive tree viewer", () => {
         };
         return { optimize, asked };
       };
+      const openFill = () =>
+        fireEvent.click(screen.getByRole("button", { name: /Fill the tree for me/ }));
       const fill = () => screen.getByRole("button", { name: "Fill the tree" });
       const classStart = () => {
         const start = passiveTree.nodes.find((n) => n.classStart?.includes(0));
@@ -620,6 +761,9 @@ describe("Passive tree viewer", () => {
         const { optimize, asked } = fake([]);
         show(undefined, optimize);
         await search();
+        const toggle = screen.getByRole("button", { name: /Fill the tree for me/ });
+        expect(toggle).toHaveAttribute("aria-expanded", "false");
+        openFill();
         expect(fill()).toBeDisabled();
 
         chooseClass(passiveTree.classes[0]?.name ?? "");
@@ -638,6 +782,7 @@ describe("Passive tree viewer", () => {
         const { optimize } = fake(path);
         show(undefined, optimize);
         await search();
+        openFill();
         chooseClass(passiveTree.classes[0]?.name ?? "");
         fireEvent.click(fill());
 
@@ -657,6 +802,7 @@ describe("Passive tree viewer", () => {
         const { optimize } = fake([]);
         show(undefined, optimize);
         await search();
+        openFill();
         chooseClass(passiveTree.classes[0]?.name ?? "");
         fireEvent.change(screen.getByLabelText("Maximize"), { target: { value: "custom" } });
         expect(fill()).toBeDisabled();
@@ -684,6 +830,7 @@ describe("Passive tree viewer", () => {
         };
         show(undefined, hanging);
         await search();
+        openFill();
         chooseClass(passiveTree.classes[0]?.name ?? "");
         fireEvent.click(fill());
         expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
@@ -710,6 +857,7 @@ describe("Passive tree viewer", () => {
         });
         show(undefined, slow);
         await search();
+        openFill();
         chooseClass(passiveTree.classes[0]?.name ?? "");
         fireEvent.click(fill());
         chooseClass(passiveTree.classes[1]?.name ?? "");
@@ -720,26 +868,28 @@ describe("Passive tree viewer", () => {
         expect(screen.queryByText(/^Filled:/)).not.toBeInTheDocument();
       });
 
-      it("keeps a pinned node in the request", async () => {
+      it("asks to keep the locked nodes, and only for nodes a plan may hold", async () => {
         const { node: wanted, path } = nearby();
-        const second = wanted.id;
         const { optimize, asked } = fake(path);
         show(undefined, optimize);
         await search();
+        openFill();
         chooseClass(passiveTree.classes[0]?.name ?? "");
+        await goTo(wanted.name);
+        press("l");
         fireEvent.click(fill());
         await waitFor(() => expect(asked).toHaveLength(1));
 
-        fireEvent.change(await search(), { target: { value: nearby().node.name } });
-        fireEvent.click(within(results()).getAllByRole("button")[0] as HTMLElement);
-        fireEvent.click(screen.getByRole("button", { name: "Keep this node when filling" }));
-        fireEvent.click(fill());
-        await waitFor(() => expect(asked).toHaveLength(2));
-        expect(asked[1]?.pinned).toContain(second);
+        expect(asked[0]?.pinned).toEqual([wanted.id]);
+        const ids = new Set(asked[0]?.nodes.map((n) => n.id));
+        expect(asked[0]?.nodes.some((n) => (n as { kind?: string }).kind === "mastery")).toBe(
+          false,
+        );
+        for (const n of asked[0]?.nodes ?? []) for (const to of n.links) expect(ids).toContain(to);
       });
     });
 
-    it("says why a node cannot be allocated, and offers no button", async () => {
+    it("leaves out nodes that can never be allocated", async () => {
       const names = new Map<string, number>();
       for (const node of passiveTree.nodes) names.set(node.name, (names.get(node.name) ?? 0) + 1);
       const blighted = passiveTree.nodes.find((n) => n.blighted && names.get(n.name) === 1);
@@ -748,11 +898,7 @@ describe("Passive tree viewer", () => {
       await search();
       chooseClass("Shadow");
       fireEvent.change(await search(), { target: { value: blighted.name } });
-      fireEvent.click(within(results()).getByRole("button", { name: new RegExp(blighted.name) }));
-
-      const detail = screen.getByRole("region", { name: "Selected node" });
-      expect(detail).toHaveTextContent(/cannot be allocated/i);
-      expect(within(detail).queryByRole("button", { name: /Allocate/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/^No matches/)).toBeInTheDocument();
     });
 
     it("needs a class first, and then plans from its start", async () => {
@@ -772,7 +918,7 @@ describe("Passive tree viewer", () => {
     const spy = vi.spyOn(console, "error");
     show();
     fireEvent.change(await search(), { target: { value: "life" } });
-    await waitFor(() => expect(screen.getByRole("list", { name: "Search results" })).toBeVisible());
+    expect(await screen.findByText(/\d+ matches/)).toBeInTheDocument();
 
     expect(spy).not.toHaveBeenCalled();
   });

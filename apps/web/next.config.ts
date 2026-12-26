@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
     { source: "/item", destination: "/loot", permanent: false },
     { source: "/helper", destination: "/settings", permanent: false },
   ],
+  // The default corner covers the tree's Undo button while developing.
+  devIndicators: { position: "bottom-right" },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

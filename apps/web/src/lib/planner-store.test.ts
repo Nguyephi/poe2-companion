@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   addPlanner,
   loadPlanners,
+  MAX_NAME,
   MAX_PLANNERS,
+  nameOf,
   removePlanner,
+  renamePlanner,
   savePlanners,
 } from "./planner-store";
 
@@ -26,6 +29,28 @@ describe("planner tabs", () => {
     for (let i = 0; i < MAX_PLANNERS + 3; i++) list = addPlanner(list);
     expect(list).toHaveLength(MAX_PLANNERS);
     expect(list.at(-1)?.id).toBe(MAX_PLANNERS);
+  });
+
+  it("starts a planner with a name, class and ascendancy", () => {
+    const list = addPlanner(loadPlanners(), {
+      name: "  Boss   killer ",
+      className: "Witch",
+      ascendancy: "Lich",
+    });
+    expect(list[1]).toEqual({ id: 2, name: "Boss killer", className: "Witch", ascendancy: "Lich" });
+  });
+
+  it("goes by its number until it is named, and keeps its name for the next visit", () => {
+    const list = loadPlanners();
+    expect(nameOf(list[0]!)).toBe("Planner 1");
+    savePlanners(renamePlanner(list, 1, "Mapper"));
+    expect(nameOf(loadPlanners()[0]!)).toBe("Mapper");
+  });
+
+  it("ignores a blank name, and cuts a very long one", () => {
+    const list = renamePlanner(loadPlanners(), 1, "Mapper");
+    expect(nameOf(renamePlanner(list, 1, "   ")[0]!)).toBe("Mapper");
+    expect(nameOf(renamePlanner(list, 1, "x".repeat(200))[0]!)).toHaveLength(MAX_NAME);
   });
 
   it("removes a planner and its saved nodes, but never the last one", () => {

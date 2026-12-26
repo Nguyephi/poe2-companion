@@ -15,7 +15,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           Skip to content
         </a>
         <SiteHeader />
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+        <main
+          id="content"
+          tabIndex={-1} // A page that needs the whole window says so with `data-wide`.
+          className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 has-[[data-wide]]:max-w-none has-[[data-wide]]:py-2"
+        >
           {children}
         </main>
         <SiteFooter />
