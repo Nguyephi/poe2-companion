@@ -84,6 +84,24 @@ describe("a stat's nodes", () => {
     expect(ringsAt(calls, 200)).toContain("#6fcf7f");
     expect(ringsAt(calls, 200)).not.toContain("#ffd76a");
   });
+
+  it("rings a node once in the colour of each locked stat it has", () => {
+    const { ctx, calls } = recorder();
+    paintTree(ctx, {
+      ...base,
+      allocated: new Set([1]),
+      matches: new Set([1, 2]),
+      giving: new Set([1]),
+      tints: new Map([
+        [1, ["#aaaaaa", "#bbbbbb"]],
+        [2, ["#bbbbbb"]],
+      ]),
+    });
+    expect(ringsAt(calls, 100)).toEqual(expect.arrayContaining(["#aaaaaa", "#bbbbbb"]));
+    expect(ringsAt(calls, 200)).toContain("#bbbbbb");
+    expect(ringsAt(calls, 200)).not.toContain("#aaaaaa");
+    expect(ringsAt(calls, 200)).not.toContain("#6fcf7f");
+  });
 });
 
 describe("paintTree", () => {

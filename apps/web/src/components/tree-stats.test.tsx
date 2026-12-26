@@ -64,10 +64,10 @@ describe("TreeStats list", () => {
     expect(lines()).toEqual(["10% increased Damage if you've killed recently"]);
   });
 
-  it("tells which stat is pointed at, by pointer and keyboard, and which is picked", () => {
+  it("tells which stat is pointed at, by pointer and keyboard, and locks one", () => {
     const onPoint = vi.fn();
-    const onPick = vi.fn();
-    render(<TreeStats rows={list} changed={[]} preview={null} onPoint={onPoint} onPick={onPick} />);
+    const onLock = vi.fn();
+    render(<TreeStats rows={list} changed={[]} preview={null} onPoint={onPoint} onLock={onLock} />);
     const stat = screen.getByRole("button", { name: "+8 to Dexterity" });
     fireEvent.pointerEnter(stat);
     expect(onPoint).toHaveBeenLastCalledWith("+# to Dexterity");
@@ -76,7 +76,9 @@ describe("TreeStats list", () => {
     fireEvent.focus(stat);
     expect(onPoint).toHaveBeenLastCalledWith("+# to Dexterity");
     fireEvent.click(stat);
-    expect(onPick).toHaveBeenCalledWith("+# to Dexterity");
+    expect(onLock).toHaveBeenCalledWith("+# to Dexterity", true);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Dexterity/ }), { key: "L" });
+    expect(onLock).toHaveBeenLastCalledWith("+# to Dexterity", false);
   });
 
   it("shows the gear a stat comes from, with all it says", () => {

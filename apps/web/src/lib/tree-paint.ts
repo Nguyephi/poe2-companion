@@ -34,6 +34,8 @@ export interface PaintState {
   matches: ReadonlySet<number> | null;
   /** Of the matches, the allocated nodes a stat comes from: these stand out from the others. */
   giving?: ReadonlySet<number>;
+  /** The colours of the stats locked on the map, for each node that has one of them. */
+  tints?: ReadonlyMap<number, readonly string[]>;
   selectedId: number | null;
   hoveredId: number | null;
   /** Nodes the plan added to the character's tree. */
@@ -111,7 +113,7 @@ function frameOf(n: PaintNode, allocated: boolean, reachable: boolean): string {
 /** Draws the whole tree for the current view. No state: the same input draws the same picture. */
 export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const { nodes, byId, view, size, dpr, allocated, matches, selectedId, hoveredId } = state;
-  const { added, removed, previewAdd, previewCut, giving } = state;
+  const { added, removed, previewAdd, previewCut, giving, tints } = state;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
 
@@ -295,11 +297,23 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha;
     for (const n of found) {
-      if (main !== (!giving || giving.has(n.id))) continue;
+      if (tints?.has(n.id) || main !== (!giving || giving.has(n.id))) continue;
       ctx.beginPath();
       ctx.arc(sx(n), sy(n), radius(n) + grow, 0, Math.PI * 2);
       ctx.stroke();
     }
+  }
+  // One ring for each locked stat a node has, side by side: wide where the plan gets it.
+  for (const n of tints ? found : []) {
+    const gives = giving?.has(n.id) ?? false;
+    tints?.get(n.id)?.forEach((colour, at) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = gives ? 4 : 1.5;
+      ctx.globalAlpha = gives ? 1 : 0.75;
+      ctx.beginPath();
+      ctx.arc(sx(n), sy(n), radius(n) + 5 + at * (gives ? 6 : 3.5), 0, Math.PI * 2);
+      ctx.stroke();
+    });
   }
   ctx.globalAlpha = 1;
 
