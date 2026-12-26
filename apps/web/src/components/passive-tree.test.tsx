@@ -625,10 +625,10 @@ describe("Passive tree viewer", () => {
         expect(notice()).toHaveTextContent(/This node is locked/);
       });
 
-      it("keeps the locked node when the way to it is removed, and joins it again on a click", async () => {
+      it("does not remove a node on the way to the locked one, until that is unlocked", async () => {
         await lockZealot();
         const path = used();
-        // Its neighbour on the way there: removing it cuts Zealot's Oath off.
+        // Its neighbour on the way there.
         const oath = passiveTree.nodes.find((n) => n.name === "Zealot's Oath");
         const saved = JSON.parse(
           localStorage.getItem("poe2-tree-plan:planner:1:Shadow") ?? "{}",
@@ -642,11 +642,15 @@ describe("Passive tree viewer", () => {
         const { x, y } = onMap(oath, before);
         click(x, y);
 
-        expect(used()).toBe(path - 1);
-        expect(screen.getByText(/locked branch \(1 node\) is cut off/)).toBeInTheDocument();
-        click();
         expect(used()).toBe(path);
-        expect(screen.queryByText(/is cut off/)).not.toBeInTheDocument();
+        expect(notice()).toHaveTextContent(/Zealot's Oath is locked and needs this node/);
+        hoverMap(x, y);
+        expect(tip()).toHaveTextContent(/Zealot's Oath is locked and needs this node/);
+
+        hoverMap();
+        press("l");
+        click(x, y);
+        expect(used()).toBe(path - 2);
       });
 
       it("unlocks with L again, and locks with a right click", async () => {

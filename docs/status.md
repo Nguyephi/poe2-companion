@@ -13,7 +13,7 @@ Last updated: 2026-12-26. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Search takes several stats separated by commas (any of them matches), rings the matches and dims the rest. Enter goes to the next match, Shift+Enter back. Node text is in the hover box only.
   - My character is the first tab and can be tried out with up to 123 + 8 points; the imported character never changes. "Save as a new tab" keeps the result.
   - New tabs ask for a name first. Double-click or F2 renames.
-  - Lock: hover a node and press L, or right-click. A locked node stays, even cut off from the start; clicking it joins it again the shortest way. Fill keeps locked nodes. Works in every tab.
+  - Lock: hover a node and press L, or right-click. Neither a locked node nor its only way to the start can be removed (the user's rule, 2026-12-26); once a second way is allocated, the first can go. Fill keeps locked nodes. Works in every tab.
   - Stats: "Tree only" or "With my gear", one choice for all tabs.
 - Fixed with it: some nodes give another class different stats (18 of the sample Shadow's 34 did), and the page showed the wrong ones; nodes only one ascendancy unlocks (197 for the Oracle) were shown to everyone; paths could cut through mastery icons.
 - After approval: solved builds, see `docs/solved-builds.md`. `/builds` waits until then.

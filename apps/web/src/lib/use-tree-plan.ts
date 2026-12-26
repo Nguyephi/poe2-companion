@@ -36,7 +36,7 @@ interface Input {
 
 interface Step {
   allocated: Set<number>;
-  /** Nodes that stay, with their branch, when the way to them is removed. */
+  /** Nodes that cannot be removed, nor their only way to the start. */
   locked: Set<number>;
 }
 
@@ -172,7 +172,10 @@ export function useTreePlan(input: Input) {
     () => new Set([...current.locked].filter((id) => allocated.has(id))),
     [current.locked, allocated],
   );
-  /** What a lock keeps although nothing joins it to the start: it needs another way in. */
+  /**
+   * What a lock keeps although nothing joins it to the start. Removing nodes cannot bring this
+   * about, but a plan saved earlier, or a newer character, can.
+   */
   const detached = useMemo(() => {
     if (!setup || locked.size === 0) return new Set<number>();
     const joined = connectedFromRoots(graph, allocated, setup);
@@ -316,12 +319,12 @@ export function useTreePlan(input: Input) {
       input.memory?.set(key, next);
       savePlan(key, next.allocated);
     },
-    /** Removes a node and whatever it cuts off, but for the branches of locked nodes. */
-    release(id: number): { removed: number[] } {
-      if (!setup) return { removed: [] };
+    /** Removes a node and whatever it cuts off, unless a locked node (`heldFor`) needs it. */
+    release(id: number): { removed: number[]; heldFor: number[] } {
+      if (!setup) return { removed: [], heldFor: [] };
       const result = releaseNode(graph, allocated, setup, id, locked);
       if (result.removed.length > 0) change(result.allocated);
-      return { removed: result.removed };
+      return { removed: result.removed, heldFor: result.heldFor };
     },
     undo() {
       const previous = undo.at(-1);

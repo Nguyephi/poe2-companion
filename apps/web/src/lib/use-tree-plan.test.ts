@@ -73,7 +73,7 @@ describe("useTreePlan", () => {
       outcome = result.current.release(2);
     });
 
-    expect(outcome).toEqual({ removed: [2, 3] });
+    expect(outcome).toEqual({ removed: [2, 3], heldFor: [] });
     expect(ids(result.current.allocated)).toEqual([0, 1]);
     expect(ids(result.current.removed)).toEqual([2, 3]);
   });
@@ -234,16 +234,30 @@ describe("useTreePlan", () => {
   });
 
   describe("locked nodes", () => {
-    it("keeps a locked node's branch when the way to it is removed, and joins it again", () => {
-      const { result } = plan("a", []);
-      act(() => void result.current.allocate(3));
-      act(() => void result.current.toggleLock(3));
-      expect(ids(result.current.locked)).toEqual([3]);
+    /** A plan saved with a locked branch that nothing joins to the start. */
+    const cutOff = () => {
+      localStorage.setItem(
+        "poe2-tree-plan:a",
+        JSON.stringify({ nodes: [0, 2, 3], locked: [3], base: [] }),
+      );
+      return plan("a", []);
+    };
 
+    it("keeps the way to a locked node, and changes nothing", () => {
+      const { result } = plan("a", []);
+      act(() => void result.current.toggleLock(3));
       let outcome: ReturnType<typeof result.current.release> | undefined;
       act(() => void (outcome = result.current.release(1)));
-      expect(outcome).toEqual({ removed: [1] });
-      expect(ids(result.current.allocated)).toEqual([0, 2, 3]);
+      expect(outcome).toEqual({ removed: [], heldFor: [3] });
+      expect(ids(result.current.allocated)).toEqual([0, 1, 2, 3]);
+
+      act(() => void result.current.toggleLock(3));
+      act(() => void result.current.release(1));
+      expect(ids(result.current.allocated)).toEqual([0]);
+    });
+
+    it("joins a saved branch that is cut off from the start", () => {
+      const { result } = cutOff();
       expect(ids(result.current.detached)).toEqual([2, 3]);
       expect(result.current.points.main).toBe(2);
 
@@ -272,9 +286,7 @@ describe("useTreePlan", () => {
     });
 
     it("lets go of a branch that nothing joins when it is unlocked, and undo brings it back", () => {
-      const { result } = plan("a", []);
-      act(() => void result.current.toggleLock(3));
-      act(() => void result.current.release(1));
+      const { result } = cutOff();
       let outcome: ReturnType<typeof result.current.toggleLock> | undefined;
       act(() => void (outcome = result.current.toggleLock(3)));
       expect(outcome).toMatchObject({
@@ -299,10 +311,7 @@ describe("useTreePlan", () => {
     });
 
     it("keeps locks and a detached branch for the next visit", () => {
-      const first = plan("a", []);
-      act(() => void first.result.current.toggleLock(3));
-      act(() => void first.result.current.release(1));
-      first.unmount();
+      cutOff().unmount();
       const { result } = plan("a", []);
       expect(ids(result.current.allocated)).toEqual([0, 2, 3]);
       expect(ids(result.current.locked)).toEqual([3]);

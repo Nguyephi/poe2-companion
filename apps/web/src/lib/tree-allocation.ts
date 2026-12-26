@@ -4,8 +4,8 @@
  * start, and its ascendancy start for ascendancy nodes), and removing a node also removes what that
  * cuts off. Pure: no React, no storage. `allocated` sets always include the roots.
  *
- * Locked nodes are ours, not the game's: they and their branch survive when the way to them is
- * removed, so that another way can be tried.
+ * Locked nodes are ours, not the game's: neither they nor their only way to the start can be
+ * removed. With a second way allocated, either of the two can go, so that other ways can be tried.
  *
  * Mastery nodes are the pictures behind clusters: the data gives them no text, and no node is only
  * reached through one, so they cannot be allocated or passed. Not modelled (the data does not say):
@@ -202,9 +202,9 @@ export function keepJoined(
 }
 
 /**
- * Removes a node and whatever that cuts off, except the branches of locked nodes: those stay, to be
- * joined another way. So do nodes that nothing joined before (some characters may allocate those).
- * A root, a locked node, or a node not allocated, changes nothing.
+ * Removes a node and whatever that cuts off. Nodes that nothing joined before stay (some characters
+ * may allocate those). A root, a locked node, or a node not allocated, changes nothing. Nor does a
+ * node that a locked one needs to stay joined to the start: `heldFor` then names the locked ones.
  */
 export function release(
   graph: Graph,
@@ -212,9 +212,9 @@ export function release(
   setup: Setup,
   target: number,
   locked: ReadonlySet<number> = new Set(),
-): { allocated: Set<number>; removed: number[] } {
+): { allocated: Set<number>; removed: number[]; heldFor: number[] } {
   if (!allocated.has(target) || setup.roots.includes(target) || locked.has(target)) {
-    return { allocated: new Set(allocated), removed: [] };
+    return { allocated: new Set(allocated), removed: [], heldFor: [] };
   }
   const rest = new Set(allocated);
   rest.delete(target);
@@ -222,7 +222,10 @@ export function release(
   const held = heldByLocks(graph, allocated, locked);
   const loose = new Set([...rest].filter((id) => !joined.has(id) && !held.has(id)));
   const kept = keepJoined(graph, rest, setup, locked, loose);
-  return { allocated: kept, removed: [...allocated].filter((id) => !kept.has(id)) };
+  const still = connectedFromRoots(graph, kept, setup);
+  const heldFor = [...locked].filter((id) => joined.has(id) && !still.has(id));
+  if (heldFor.length > 0) return { allocated: new Set(allocated), removed: [], heldFor };
+  return { allocated: kept, removed: [...allocated].filter((id) => !kept.has(id)), heldFor };
 }
 
 /** Points spent: nodes of the main tree and of the ascendancy, not counting the roots. */

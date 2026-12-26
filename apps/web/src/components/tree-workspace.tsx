@@ -194,10 +194,11 @@ export function TreeWorkspace({
   // keyboard too.
   const previewId = hoveredId ?? selectedId;
   const click = useMemo(() => {
-    const none = { add: NO_IDS, cut: NO_IDS };
+    const none = { add: NO_IDS, cut: NO_IDS, heldFor: NO_IDS };
     if (!setup || previewId === null) return none;
     if (allocated.has(previewId) && !detached.has(previewId)) {
-      return { ...none, cut: release(graph, allocated, setup, previewId, locked).removed };
+      const { removed, heldFor } = release(graph, allocated, setup, previewId, locked);
+      return { ...none, cut: removed, heldFor };
     }
     return { ...none, add: pathTo(graph, allocated, setup, previewId) ?? NO_IDS };
   }, [graph, setup, allocated, detached, locked, previewId]);
@@ -302,6 +303,13 @@ export function TreeWorkspace({
       ? `First allocate ${names.join(" and ")}.`
       : null;
   };
+  /** Why a node on the way to locked ones stays. */
+  const held = (ids: readonly number[]) => {
+    const name = byId.get(ids[0] as number)?.name || "A node";
+    return ids.length > 1
+      ? `${name} and ${ids.length - 1} more are locked and need this node. Unlock them, or allocate another way to them first.`
+      : `${name} is locked and needs this node. Unlock it, or allocate another way to it first.`;
+  };
   /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
   const toggle = (node: number) => {
     if (!allocated.has(node) || detached.has(node)) {
@@ -315,7 +323,8 @@ export function TreeWorkspace({
     }
     if (locked.has(node))
       return setNotice("This node is locked. Press L or right-click to unlock it.");
-    const { removed } = plan.release(node);
+    const { removed, heldFor } = plan.release(node);
+    if (heldFor.length > 0) return setNotice(held(heldFor));
     setNotice(
       removed.length === 0
         ? "This node is where your tree starts, so it stays."
@@ -328,7 +337,7 @@ export function TreeWorkspace({
     const name = byId.get(node)?.name || "the node";
     if (result.locked) {
       return setNotice(
-        `Locked ${name}${result.added.length > 0 ? `, allocating ${count(result.added.length, "node")}` : ""}. It stays when you change the way to it.`,
+        `Locked ${name}${result.added.length > 0 ? `, allocating ${count(result.added.length, "node")}` : ""}. It and its way to your start cannot be removed.`,
       );
     }
     setNotice(
@@ -422,6 +431,7 @@ export function TreeWorkspace({
       );
     }
     if (locked.has(node)) return "Locked. Press L or right-click to unlock.";
+    if (click.heldFor.length > 0) return held(click.heldFor);
     if (allocated.has(node)) {
       return `Click to remove (refunds ${refundText(graph, click.cut)}). L locks it.`;
     }

@@ -130,7 +130,7 @@ describe("release", () => {
 
   it("never removes a root, and ignores a node that is not allocated", () => {
     const start = set(1);
-    expect(release(graph, start, setup, 0)).toEqual({ allocated: start, removed: [] });
+    expect(release(graph, start, setup, 0)).toEqual({ allocated: start, removed: [], heldFor: [] });
     expect(release(graph, start, setup, 10).removed).toEqual([]);
     expect(release(graph, start, setup, 5).removed).toEqual([]);
   });
@@ -152,17 +152,24 @@ describe("connectedFromRoots", () => {
 });
 
 describe("locked branches", () => {
-  it("keeps a locked node and what hangs together with it, and removes the rest", () => {
-    // 1-2-3-7: without 2, the locked 3 keeps 7; 4 stays joined by way of 1.
-    const { allocated, removed } = release(
-      graph,
-      new Set([0, 1, 2, 3, 4, 7]),
-      setup,
-      2,
-      new Set([3]),
-    );
-    expect(sorted(allocated)).toEqual([0, 1, 3, 4, 7, 10]);
-    expect(removed).toEqual([2]);
+  it("does not remove any node on the only way to a locked one, and says which one needs it", () => {
+    for (const id of [1, 2]) {
+      const result = release(graph, set(1, 2, 3, 7), setup, id, new Set([3]));
+      expect(result.removed).toEqual([]);
+      expect(result.heldFor).toEqual([3]);
+      expect(sorted(result.allocated)).toEqual([0, 1, 2, 3, 7, 10]);
+    }
+  });
+
+  it("removes what lies beyond a locked node, or beside its way", () => {
+    expect(release(graph, set(1, 2, 3, 7), setup, 7, new Set([3])).removed).toEqual([7]);
+    expect(release(graph, set(1, 2, 3, 4), setup, 4, new Set([3])).removed).toEqual([4]);
+  });
+
+  it("removes one of two ways to a locked node, but then not the other", () => {
+    const first = release(graph, set(1, 2, 3, 4, 5), setup, 2, new Set([3]));
+    expect(first.removed).toEqual([2]);
+    expect(release(graph, first.allocated, setup, 4, new Set([3])).heldFor).toEqual([3]);
   });
 
   it("does not remove a locked node", () => {
