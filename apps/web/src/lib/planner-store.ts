@@ -43,12 +43,12 @@ const opened = (planner: Planner) => without(planner, "closed");
 /** There is always a tab: without one, the last of the list gets it. */
 const withATab = (list: Planner[]): Planner[] =>
   list.some(isOpen) ? list : list.map((p, at) => (at === list.length - 1 ? opened(p) : p));
-const KEY = "poe2-tree-planners";
+export const PLANNERS_KEY = "poe2-tree-planners";
 const first = (): Planner[] => [{ id: 1, className: "", ascendancy: "" }];
 
 export function loadPlanners(): Planner[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    const stored: unknown = JSON.parse(localStorage.getItem(PLANNERS_KEY) ?? "null");
     if (!Array.isArray(stored)) return first();
     const list = (stored as Partial<Planner>[]).filter(
       (p): p is Planner =>
@@ -66,7 +66,7 @@ export function loadPlanners(): Planner[] {
 
 export function savePlanners(list: readonly Planner[]): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(PLANNERS_KEY, JSON.stringify(list));
   } catch {
     // Storage is blocked or full: the tabs last until a reload.
   }

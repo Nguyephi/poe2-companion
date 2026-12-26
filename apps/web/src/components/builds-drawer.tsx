@@ -37,6 +37,13 @@ export function BuildsDrawer({
   const groups = groupPlanners(planners, query);
   const seasons = seasonsOf(planners);
 
+  // Keys pressed inside are handled below; this is for when the tree has the focus.
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [onClose]);
+
   const small = "p-1 text-muted hover:text-gold";
   const row = (planner: Planner, inFavourites: boolean) => {
     const name = nameOf(planner);
@@ -109,6 +116,8 @@ export function BuildsDrawer({
             title={`Delete ${name}`}
             className="p-1 text-muted hover:text-danger"
             onBlur={() => setDeleting(null)}
+            // Holding Enter repeats the click, which must not answer "Delete?".
+            onKeyDown={(event) => event.repeat && event.preventDefault()}
             onClick={(event) => {
               // The second click of a double click is not an answer to "Delete?".
               if (event.detail > 1) return;
@@ -185,10 +194,12 @@ export function SeasonField({
   seasons,
   value,
   onChange,
+  className = "w-52",
 }: {
   seasons: readonly string[];
   value: string;
   onChange(season: string): void;
+  className?: string;
 }) {
   const id = useId();
   return (
@@ -201,7 +212,7 @@ export function SeasonField({
         maxLength={MAX_NAME}
         autoComplete="off"
         placeholder="No season"
-        className="w-52 border border-line bg-background p-1"
+        className={`${className} border border-line bg-background p-1`}
         onChange={(event) => onChange(event.target.value)}
       />
       <datalist id={`${id}-known`}>
@@ -245,10 +256,15 @@ function EditForm({
         value={name}
         maxLength={MAX_NAME}
         autoComplete="off"
-        className="w-52 border border-line bg-background p-1"
+        className="w-full min-w-0 border border-line bg-background p-1"
         onChange={(event) => setName(event.target.value)}
       />
-      <SeasonField seasons={seasons} value={season} onChange={setSeason} />
+      <SeasonField
+        seasons={seasons}
+        value={season}
+        onChange={setSeason}
+        className="w-full min-w-0"
+      />
       <p className="col-span-2 flex gap-2">
         <button type="submit" className="btn" disabled={!name.trim()}>
           Save
