@@ -5,6 +5,7 @@ import type { StatChange, StatGroup, StatRow } from "@poe2/engine";
 import type { PobEquippedItem } from "@poe2/items";
 import { itemName } from "@/lib/item-name";
 import { rarityClass } from "@/lib/rarity";
+import type { StatLock } from "@/lib/stat-locks";
 import { isSituational, itemLines } from "@/lib/stat-sources";
 import { matchesQuery } from "@/lib/tree-search";
 import { Panel } from "./panel";
@@ -63,13 +64,14 @@ export function TreeStats(props: {
   preview: readonly StatChange[] | null;
   /** The character's gear: whether its lines are in `rows`, and how many could not be counted. */
   gear?: { on: boolean; left: number; onChange(on: boolean): void };
-  /** The stat whose nodes are lit on the map, and the one that was picked to stay lit. */
+  /** The stat pointed at, whose nodes are lit on the map, and those locked to stay lit. */
   lit?: string | null;
-  picked?: string | null;
+  locks?: readonly StatLock[];
   /** The gear each stat comes from, when gear is counted. */
   sources?: ReadonlyMap<string, readonly PobEquippedItem[]>;
   onPoint?(key: string | null): void;
-  onPick?(key: string): void;
+  /** Locks or unlocks a stat; `show` also moves the map to its nodes. */
+  onLock?(key: string, show: boolean): void;
 }) {
   const filterId = useId();
   const headingId = useId();
@@ -88,10 +90,10 @@ export function TreeStats(props: {
       key={row.key}
       row={row}
       lit={props.lit === row.key}
-      picked={props.picked === row.key}
+      colour={props.locks?.find((lock) => lock.key === row.key)?.colour}
       gear={props.sources?.get(row.key)}
       onPoint={props.onPoint}
-      onPick={props.onPick}
+      onLock={props.onLock}
     />
   );
 
@@ -99,7 +101,7 @@ export function TreeStats(props: {
     <section aria-labelledby={headingId}>
       <Panel>
         <h2 id={headingId} className="text-xl font-semibold text-gold">
-          {props.gear?.on ? "Stats from the tree and gear" : "Stats from the tree"}
+          Stats
         </h2>
         {props.gear && (
           <div role="group" aria-label="What to add up" className="my-2 flex">
@@ -111,7 +113,7 @@ export function TreeStats(props: {
                 className={`flex-1 border px-2 py-1 text-sm ${props.gear?.on === on ? "border-gold font-semibold text-gold" : "border-line text-muted hover:border-gold"}`}
                 onClick={() => props.gear?.onChange(on)}
               >
-                {on ? "With my gear" : "Tree only"}
+                {on ? "With gear" : "Tree only"}
               </button>
             ))}
           </div>
@@ -121,6 +123,13 @@ export function TreeStats(props: {
             ? `Added up from the allocated nodes and your character's equipped gear. Flasks, charms, jewels, level and skills are not included${props.gear.left > 0 ? `, nor ${props.gear.left} gear ${props.gear.left === 1 ? "line" : "lines"} that only change the item itself or need a bond` : ""}.`
             : "Added up from the allocated nodes. Gear, level and skills are not included."}
         </p>
+
+        {props.onLock && props.rows.length > 0 && (
+          <p className="mb-2 text-sm text-muted">
+            Point at a stat to see its nodes. Right-click it, tap it or press L to lock it, and lock
+            more to compare.
+          </p>
+        )}
 
         {props.changed.length > 0 && (
           <div className="mb-3">
@@ -212,21 +221,25 @@ export function TreeStats(props: {
   );
 }
 
-/** One total. Pointing at it lights up where it comes from; a click keeps that lit. */
+/**
+ * One total. Pointing at it lights up where it comes from. A right-click locks that (L too, see the workspace), and so
+ * does a click, which also moves the map there.
+ */
 function StatLine({
   row,
   lit,
-  picked,
+  colour,
   gear,
   onPoint,
-  onPick,
+  onLock,
 }: {
   row: StatRow;
   lit: boolean;
-  picked: boolean;
+  /** Its ring's colour on the map, while it is locked. */
+  colour: string | undefined;
   gear: readonly PobEquippedItem[] | undefined;
   onPoint?: (key: string | null) => void;
-  onPick?: (key: string) => void;
+  onLock?: (key: string, show: boolean) => void;
 }) {
   const tip = useId();
   /** Where the line is on the screen while it is pointed at: the gear box goes beside it. */
@@ -263,14 +276,20 @@ function StatLine({
       <button
         ref={own}
         type="button"
-        aria-pressed={picked}
+        data-stat={row.key}
+        aria-pressed={colour !== undefined}
         aria-describedby={shown ? tip : undefined}
-        className={`w-full cursor-pointer border-l-2 px-2 py-0.5 text-left ${lit ? "border-gold bg-gold/10" : "border-transparent"}`}
+        className={`w-full cursor-pointer border-l-4 px-2 py-0.5 text-left ${lit ? "border-gold" : "border-transparent"} ${lit || colour ? "bg-gold/10" : ""}`}
+        style={colour ? { borderColor: colour } : undefined}
         onPointerEnter={(event) => point(event.currentTarget)}
         onPointerLeave={leave}
         onFocus={(event) => point(event.currentTarget)}
         onBlur={leave}
-        onClick={() => onPick?.(row.key)}
+        onClick={() => onLock?.(row.key, true)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onLock?.(row.key, false);
+        }}
       >
         {row.text}
       </button>

@@ -18,6 +18,7 @@ import {
   setupFor,
 } from "@/lib/tree-allocation";
 import { showClass } from "@/lib/backdrop";
+import { tintsOf, toggleStatLock, type StatLock } from "@/lib/stat-locks";
 import { portraitSheet, useTreeArt } from "@/lib/tree-art";
 import { layoutTree } from "@/lib/tree-layout";
 import { countByTerm, searchNodes, termsOf, type SearchKind } from "@/lib/tree-search";
@@ -200,33 +201,50 @@ export function TreeWorkspace({
     [comparable, rows, byId, characterIds, extra],
   );
 
-  // Where the stat being looked at comes from: pointed at, or picked to stay lit.
-  const [stat, setStat] = useState<{ hovered: string | null; picked: string | null }>({
-    hovered: null,
-    picked: null,
-  });
+  // Where stats come from: the one pointed at, and those locked to stay lit.
+  const [hoveredStat, setHoveredStat] = useState<string | null>(null);
+  const [statLocks, setStatLocks] = useState<readonly StatLock[]>([]);
   const [frame, setFrame] = useState<{ ids: readonly number[]; seq: number } | null>(null);
   const statNodes = useMemo(() => nodesByStat(layout.nodes), [layout]);
   const statGear = useMemo(
     () => (withGear && character ? gearByStat(character.build.equipped) : undefined),
     [withGear, character],
   );
-  // Only while the panel still has it: a change to the plan can take a stat away.
-  const has = (key: string | null) => key !== null && rows.some((row) => row.key === key);
-  const picked = has(stat.picked) ? rows.find((row) => row.key === stat.picked) : undefined;
-  const statKey = has(stat.hovered) ? stat.hovered : (picked?.key ?? null);
-  const dropStat = () => setStat({ hovered: null, picked: null });
+  // Only while the panel still has them: a change to the plan can take a stat away.
+  const textOf = useMemo(() => new Map(rows.map((row) => [row.key, row.text])), [rows]);
+  const locks = useMemo(() => statLocks.filter((l) => textOf.has(l.key)), [statLocks, textOf]);
+  const pointed = hoveredStat !== null && textOf.has(hoveredStat) ? hoveredStat : null;
+  const dropStats = () => {
+    setHoveredStat(null);
+    setStatLocks([]);
+  };
   const lit = useMemo(() => {
-    if (statKey === null) return null;
-    const all = statNodes.get(statKey) ?? NO_IDS;
-    return { all: new Set(all), giving: new Set(all.filter((id) => allocated.has(id))) };
-  }, [statKey, statNodes, allocated]);
-  const pickStat = (key: string) => {
-    if (picked?.key === key) return dropStat();
-    setStat({ hovered: null, picked: key });
+    const keys = new Set([...locks.map((l) => l.key), ...(pointed === null ? [] : [pointed])]);
+    if (keys.size === 0) return null;
+    const all = new Set([...keys].flatMap((key) => statNodes.get(key) ?? NO_IDS));
+    return {
+      all,
+      giving: new Set([...all].filter((id) => allocated.has(id))),
+      tints: locks.length > 0 ? tintsOf(locks, statNodes) : undefined,
+      pointed:
+        pointed === null || locks.some((l) => l.key === pointed)
+          ? undefined
+          : new Set(statNodes.get(pointed) ?? NO_IDS),
+    };
+  }, [locks, pointed, statNodes, allocated]);
+  /** Locks a stat's nodes on the map, or lets go of them; `show` also moves the map there. */
+  const lockStat = (key: string, show: boolean) => {
+    // Those the panel does not have now, such as gear's under "Tree only", stay for when it does,
+    // unless their colours are needed.
+    const next = toggleStatLock(statLocks, key) ?? toggleStatLock(locks, key);
+    if (!next) {
+      return setNotice(`${locks.length} stats are locked, which is the most. Unlock one first.`);
+    }
+    setStatLocks(next);
+    if (!next.some((l) => l.key === key)) return setNotice(`Unlocked "${textOf.get(key)}".`);
     const all = statNodes.get(key) ?? NO_IDS;
     const giving = all.filter((id) => allocated.has(id));
-    setFrame((was) => ({ ids: giving, seq: (was?.seq ?? 0) + 1 }));
+    if (show) setFrame((was) => ({ ids: giving, seq: (was?.seq ?? 0) + 1 }));
     const pieces = (statGear?.get(key) ?? []).map((entry) => entry.slot);
     const from = [...(giving.length > 0 ? [count(giving.length, "node")] : []), ...pieces];
     setNotice(
@@ -406,8 +424,13 @@ export function TreeWorkspace({
       if (key === "z" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         undo();
-      } else if (key === "l" && !event.ctrlKey && !event.metaKey && previewId !== null) {
-        lock(previewId);
+      } else if (key === "l" && !event.ctrlKey && !event.metaKey) {
+        // What the pointer is on, then what has the focus, then the node selected last.
+        const focused = on instanceof HTMLElement ? on.dataset.stat : undefined;
+        const stat = pointed ?? focused;
+        if (hoveredId !== null) lock(hoveredId);
+        else if (stat !== undefined) lockStat(stat, false);
+        else if (previewId !== null) lock(previewId);
       }
     };
   });
@@ -595,7 +618,7 @@ export function TreeWorkspace({
           onChange={(event) => {
             setQuery(event.target.value);
             // The map shows one thing at a time: what is searched for now.
-            dropStat();
+            dropStats();
             setAt(-1);
           }}
           onKeyDown={(event) => {
@@ -636,6 +659,8 @@ export function TreeWorkspace({
               removed={own ? plan.removed : undefined}
               matches={lit?.all ?? matches}
               giving={lit?.giving}
+              tints={lit?.tints}
+              pointed={lit?.pointed}
               selectedId={selectedId}
               hoveredId={hoveredId}
               focus={focus}
@@ -662,14 +687,53 @@ export function TreeWorkspace({
                     Click it to join it the shortest way, or draw another way to it.
                   </p>
                 )}
-                {picked && (
-                  <button
-                    type="button"
-                    className={`${small} pointer-events-auto text-left`}
-                    onClick={dropStat}
+                {locks.length > 0 && (
+                  <ul
+                    aria-label="Locked stats"
+                    className="pointer-events-auto flex max-h-20 max-w-full flex-col items-start gap-1 overflow-y-auto sm:max-h-56"
                   >
-                    Stop showing “{picked.text}”
-                  </button>
+                    {locks.map(({ key, colour }) => (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          className={`${small} flex max-w-72 items-center gap-2 text-left`}
+                          aria-label={`Unlock ${textOf.get(key)}`}
+                          title={textOf.get(key)}
+                          onClick={(event) => {
+                            // The button goes away: the focus moves to another one, or the map.
+                            const list = event.currentTarget.closest("ul");
+                            const at = locks.findIndex((l) => l.key === key);
+                            const next = at + 1 < locks.length ? at + 1 : at - 1;
+                            const to = next < 0 ? null : list?.querySelectorAll("button")[next];
+                            (to ?? document.querySelector("canvas"))?.focus();
+                            lockStat(key, false);
+                          }}
+                        >
+                          <span
+                            aria-hidden
+                            className="size-3 shrink-0 rounded-full border-2"
+                            style={{ borderColor: colour }}
+                          />
+                          <span className="truncate">{textOf.get(key)}</span>
+                          <span aria-hidden>×</span>
+                        </button>
+                      </li>
+                    ))}
+                    {locks.length > 1 && (
+                      <li>
+                        <button
+                          type="button"
+                          className={small}
+                          onClick={() => {
+                            document.querySelector("canvas")?.focus();
+                            dropStats();
+                          }}
+                        >
+                          Unlock all stats
+                        </button>
+                      </li>
+                    )}
+                  </ul>
                 )}
                 <p
                   data-testid="plan-notice"
@@ -722,11 +786,11 @@ export function TreeWorkspace({
             rows={rows}
             changed={changed}
             preview={overLimit ? null : preview}
-            lit={statKey}
-            picked={picked?.key ?? null}
+            lit={pointed}
+            locks={locks}
             sources={statGear}
-            onPoint={(key) => setStat((was) => ({ ...was, hovered: key }))}
-            onPick={pickStat}
+            onPoint={setHoveredStat}
+            onLock={lockStat}
             gear={gear ? { on: withGear, left: gear.left, onChange: onWithGear } : undefined}
           />
         </div>

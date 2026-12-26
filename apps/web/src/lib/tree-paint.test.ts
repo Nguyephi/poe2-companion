@@ -84,6 +84,37 @@ describe("a stat's nodes", () => {
     expect(ringsAt(calls, 200)).toContain("#6fcf7f");
     expect(ringsAt(calls, 200)).not.toContain("#ffd76a");
   });
+
+  it("rings what is pointed at in white, also on nodes that have a locked stat", () => {
+    const { ctx, calls } = recorder();
+    paintTree(ctx, {
+      ...base,
+      matches: new Set([1, 2]),
+      giving: new Set<number>(),
+      tints: new Map([[1, ["#aaaaaa"]]]),
+      pointed: new Set([1, 2]),
+    });
+    expect(ringsAt(calls, 100)).toEqual(["#aaaaaa", "#ece8df"]);
+    expect(ringsAt(calls, 200)).toEqual(["#ece8df"]);
+  });
+
+  it("rings a node once in the colour of each locked stat it has", () => {
+    const { ctx, calls } = recorder();
+    paintTree(ctx, {
+      ...base,
+      allocated: new Set([1]),
+      matches: new Set([1, 2]),
+      giving: new Set([1]),
+      tints: new Map([
+        [1, ["#aaaaaa", "#bbbbbb"]],
+        [2, ["#bbbbbb"]],
+      ]),
+    });
+    expect(ringsAt(calls, 100)).toEqual(expect.arrayContaining(["#aaaaaa", "#bbbbbb"]));
+    expect(ringsAt(calls, 200)).toContain("#bbbbbb");
+    expect(ringsAt(calls, 200)).not.toContain("#aaaaaa");
+    expect(ringsAt(calls, 200)).not.toContain("#6fcf7f");
+  });
 });
 
 describe("paintTree", () => {
@@ -190,6 +221,20 @@ describe("paintTree", () => {
     const kept = recorder();
     paintTree(kept.ctx, { ...base, allocated: new Set([1]), locked: new Set([1]) });
     expect(count(kept.calls, "strokeRect")).toBe(count(plain.calls, "strokeRect") + 1);
+  });
+
+  it("draws the padlock big enough to see with the whole tree in view", () => {
+    const padlock = {} as CanvasImageSource;
+    const heightAt = (scale: number) => {
+      const { ctx, calls } = recorder();
+      const view = { x: 100, y: 100, scale };
+      paintTree(ctx, { ...base, view, allocated: new Set([1]), locked: new Set([1]), padlock });
+      return calls.find((c) => c.op === "drawImage")?.args[4];
+    };
+    expect(heightAt(0.01)).toBeGreaterThanOrEqual(15);
+    // Noticed by its ring, not by covering what is around it.
+    expect(heightAt(0.17)).toBeLessThanOrEqual(24);
+    expect(heightAt(1)).toBeGreaterThan(heightAt(0.01) as number);
   });
 
   it("colours a node by what it gives, and keeps a gold frame on allocated ones", () => {

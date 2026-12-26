@@ -25,6 +25,10 @@ interface Props {
   matches: ReadonlySet<number> | null;
   /** Of the matches, the allocated nodes a stat comes from. */
   giving?: ReadonlySet<number>;
+  /** The colours of the locked stats each node has. */
+  tints?: ReadonlyMap<number, readonly string[]>;
+  /** While stats are locked: the nodes of another one that is pointed at. */
+  pointed?: ReadonlySet<number>;
   selectedId: number | null;
   hoveredId: number | null;
   added?: ReadonlySet<number>;
@@ -76,6 +80,19 @@ export function TreeCanvas(props: Props) {
   const ratio = useRef(1);
   const latest = useRef(props);
   const paint = useRef<() => void>(() => undefined);
+  /** Our own picture of a padlock, once it has loaded. */
+  const padlock = useRef<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const picture = new Image();
+    picture.onload = () => {
+      padlock.current = picture;
+      paint.current();
+    };
+    picture.src = "/art/padlock.webp";
+    return () => {
+      picture.onload = null;
+    };
+  }, []);
   const overlay = useRef<HTMLDivElement>(null);
   /** The view is set once; choosing another ascendancy must not move the map. */
   const placed = useRef(false);
@@ -132,7 +149,7 @@ export function TreeCanvas(props: Props) {
       placeCentre();
       const context = element.getContext("2d");
       if (!context) return;
-      const { allocated, matches, giving, selectedId, hoveredId } = latest.current;
+      const { allocated, matches, giving, tints, pointed, selectedId, hoveredId } = latest.current;
       const { added, removed, previewAdd, previewCut, locked, art, portrait } = latest.current;
       paintTree(context, {
         nodes,
@@ -143,6 +160,8 @@ export function TreeCanvas(props: Props) {
         allocated,
         matches,
         giving,
+        tints,
+        pointed,
         selectedId,
         hoveredId,
         added,
@@ -150,6 +169,7 @@ export function TreeCanvas(props: Props) {
         previewAdd,
         previewCut,
         locked,
+        padlock: padlock.current,
         art,
         portrait,
       });

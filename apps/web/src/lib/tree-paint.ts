@@ -34,6 +34,10 @@ export interface PaintState {
   matches: ReadonlySet<number> | null;
   /** Of the matches, the allocated nodes a stat comes from: these stand out from the others. */
   giving?: ReadonlySet<number>;
+  /** The colours of the stats locked on the map, for each node that has one of them. */
+  tints?: ReadonlyMap<number, readonly string[]>;
+  /** While stats are locked: the nodes of another one that is pointed at. */
+  pointed?: ReadonlySet<number>;
   selectedId: number | null;
   hoveredId: number | null;
   /** Nodes the plan added to the character's tree. */
@@ -46,6 +50,8 @@ export interface PaintState {
   previewCut?: ReadonlySet<number>;
   /** Nodes the user locked. */
   locked?: ReadonlySet<number>;
+  /** The picture of a padlock; without it, or until it is there, a plain one is drawn. */
+  padlock?: CanvasImageSource | null;
   /** The game's pictures; without them the map draws its own shapes. */
   art?: TreeArt | null;
   /** What to show in the middle, and how far the class's start is from the top, clockwise. */
@@ -65,6 +71,10 @@ const TEXT = "#ece8df";
 const MATCH = "#6fcf7f";
 const GIVES = "#ffd76a";
 const CUT = "#ee6a5f";
+/** For locks: a red found nowhere else on the map but on what is being removed, which has a cross. */
+const SEAL = "#ff4b36";
+/** The least a padlock is drawn at, in pixels: still a padlock, and small enough not to cover the paths. */
+const LOCK_PX = 17;
 
 /** Radius in world units, and the least it is drawn at, in pixels. */
 export const SIZE: Record<SearchKind, number> = {
@@ -111,7 +121,7 @@ function frameOf(n: PaintNode, allocated: boolean, reachable: boolean): string {
 /** Draws the whole tree for the current view. No state: the same input draws the same picture. */
 export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const { nodes, byId, view, size, dpr, allocated, matches, selectedId, hoveredId } = state;
-  const { added, removed, previewAdd, previewCut, giving } = state;
+  const { added, removed, previewAdd, previewCut, giving, tints, pointed } = state;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
 
@@ -295,13 +305,36 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha;
     for (const n of found) {
-      if (main !== (!giving || giving.has(n.id))) continue;
+      if (tints || main !== (!giving || giving.has(n.id))) continue;
       ctx.beginPath();
       ctx.arc(sx(n), sy(n), radius(n) + grow, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
+  // One ring for each locked stat a node has, side by side: wide where the plan gets it.
+  for (const n of tints ? found : []) {
+    const gives = giving?.has(n.id) ?? false;
+    tints?.get(n.id)?.forEach((colour, at) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = gives ? 4 : 1.5;
+      ctx.globalAlpha = gives ? 1 : 0.75;
+      ctx.beginPath();
+      ctx.arc(sx(n), sy(n), radius(n) + 5 + at * (gives ? 6 : 3.5), 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  }
+  // And the one pointed at, white and outside those, so that it shows on any node.
+  ctx.strokeStyle = TEXT;
   ctx.globalAlpha = 1;
+  for (const n of tints && pointed ? found : []) {
+    if (!pointed?.has(n.id)) continue;
+    const gives = giving?.has(n.id) ?? false;
+    const inside = tints?.get(n.id)?.length ?? 0;
+    ctx.lineWidth = gives ? 3.5 : 1.5;
+    ctx.beginPath();
+    ctx.arc(sx(n), sy(n), radius(n) + 5 + inside * (gives ? 6 : 3.5), 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // The plan against the character, told by shape as well as colour: a ring and a plus for
   // what was added, a dashed ring and a cross for what was removed; the preview is dashed too.
@@ -347,14 +380,34 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   mark(previewAdd, TEXT, true);
   mark(previewCut, CUT, true, "cross");
 
-  // A padlock at the corner of each locked node: shape, not colour.
+  // A red ring around each locked node, glowing so that it is seen from afar, and a small padlock
+  // on its edge, so that it is told by shape and not by colour alone.
   for (const id of locked ?? []) {
     const n = byId.get(id);
     if (!n || !inView(n)) continue;
     const r = radius(n);
-    const w = Math.max(r * 0.7, 9);
-    const x = sx(n) + r * 0.75;
-    const y = sy(n) - r * 0.75;
+    const ring = Math.max(r + 4, 7);
+    ctx.strokeStyle = SEAL;
+    for (const [width, alpha] of [
+      [14, 0.16],
+      [8, 0.3],
+      [2.5, 1],
+    ] as const) {
+      ctx.lineWidth = width;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(sx(n), sy(n), ring, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const high = Math.max(r * 0.8, LOCK_PX);
+    const x = sx(n) + ring * 0.75;
+    const top = sy(n) + ring * 0.75 - high * 0.5;
+    if (state.padlock) {
+      ctx.drawImage(state.padlock, x - high * 0.4, top, high * 0.8, high);
+      continue;
+    }
+    const w = high * 0.6;
+    const y = top + high * 0.45;
     ctx.lineWidth = Math.max(w * 0.18, 1.5);
     ctx.strokeStyle = TEXT;
     ctx.beginPath();
