@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 import { useCharacter } from "./character-provider";
 import { Equipment } from "./equipment";
@@ -45,7 +46,10 @@ function ImportForm({ onDone, onCancel }: { onDone(): void; onCancel?: () => voi
       />
       <p className="text-sm text-muted">
         In PoB2, import your character, then open Import/Export Build and choose Generate. The code
-        is read in your browser and is not sent anywhere.
+        is read in your browser and is not sent anywhere.{" "}
+        <Link href="/#pob2" className="text-gold underline">
+          New to PoB2?
+        </Link>
       </p>
       {error && (
         <p role="alert" className="text-danger">

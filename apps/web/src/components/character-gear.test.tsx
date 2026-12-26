@@ -85,7 +85,7 @@ describe("Equipped gear page", () => {
     storeSampleCharacter();
     show();
     const drawn = (name: RegExp) =>
-      screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("data-kind");
+      screen.getByRole("button", { name }).querySelector("img")?.getAttribute("data-kind");
     expect(drawn(/^Helmet: /)).toBe("helmet");
     expect(drawn(/^Flask 1: /)).toBe("life-flask");
     expect(drawn(/^Flask 2: /)).toBe("mana-flask");

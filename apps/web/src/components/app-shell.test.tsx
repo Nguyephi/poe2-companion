@@ -25,9 +25,9 @@ describe("app shell", () => {
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       ["Home", "/"],
-      ["Equipped gear", "/character"],
+      ["Build Planner", "/tree"],
       ["Loot appraisal", "/loot"],
-      ["Passive tree", "/tree"],
+      ["Equipped gear", "/character"],
       ["Settings", "/settings"],
     ]);
   });

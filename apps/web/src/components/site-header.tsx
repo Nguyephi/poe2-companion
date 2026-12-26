@@ -6,9 +6,9 @@ import { LastCapture } from "./last-capture";
 
 const LINKS = [
   ["/", "Home"],
-  ["/character", "Equipped gear"],
+  ["/tree", "Build Planner"],
   ["/loot", "Loot appraisal"],
-  ["/tree", "Passive tree"],
+  ["/character", "Equipped gear"],
   ["/settings", "Settings"],
 ] as const;
 
