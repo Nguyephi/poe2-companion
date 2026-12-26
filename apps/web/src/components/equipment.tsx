@@ -1,7 +1,7 @@
 "use client";
 
 import type { ParsedItem, PobEquippedItem } from "@poe2/items";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { gearKind } from "@/lib/gear-kind";
 import { itemName } from "@/lib/item-name";
 import { rarityClass } from "@/lib/rarity";
@@ -47,12 +47,20 @@ function Slot({ slot, item, opens, className, style }: SlotProps) {
   const [open, setOpen] = useState(false);
   const tooltip = useId();
   const kind = gearKind(slot, item);
-  // On the document, so that Escape also closes a tooltip opened by the pointer.
+  const box = useRef<HTMLLIElement>(null);
+  // On the document, so that Escape also closes a tooltip opened by the pointer, and a tap
+  // anywhere else one opened by touch.
   useEffect(() => {
     if (!open) return;
     const close = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    const away = (event: PointerEvent) =>
+      event.target instanceof Node && !box.current?.contains(event.target) && setOpen(false);
     document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
+    document.addEventListener("pointerdown", away);
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", away);
+    };
   }, [open]);
 
   if (!item) {
@@ -70,10 +78,12 @@ function Slot({ slot, item, opens, className, style }: SlotProps) {
   // The tooltip is inside the hovered element, so the pointer can move onto it.
   return (
     <li
+      ref={box}
       className={`${className} ${open ? "z-20" : ""}`}
       style={style}
-      onPointerEnter={() => setOpen(true)}
-      onPointerLeave={() => setOpen(false)}
+      // A finger has no hover: it opens the tooltip with a tap, and may then scroll it.
+      onPointerEnter={(event) => event.pointerType !== "touch" && setOpen(true)}
+      onPointerLeave={(event) => event.pointerType !== "touch" && setOpen(false)}
     >
       <button
         type="button"
