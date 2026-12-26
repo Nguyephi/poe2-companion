@@ -37,9 +37,18 @@ export function BuildsDrawer({
   const groups = groupPlanners(planners, query);
   const seasons = seasonsOf(planners);
 
-  // Keys pressed inside are handled below; this is for when the tree has the focus.
+  const drawer = useRef<HTMLElement>(null);
+  // For when the tree has the focus. Keys pressed inside are handled below, and a text box
+  // elsewhere has its own Escape. Checked here, since stopping the event does not keep it from
+  // the document: React listens there too.
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const listen = (event: KeyboardEvent) => {
+      const on = event.target;
+      if (event.key !== "Escape") return;
+      if (on instanceof Element && on.closest("input, select, textarea")) return;
+      if (on instanceof Node && drawer.current?.contains(on)) return;
+      onClose();
+    };
     document.addEventListener("keydown", listen);
     return () => document.removeEventListener("keydown", listen);
   }, [onClose]);
@@ -136,6 +145,7 @@ export function BuildsDrawer({
 
   return (
     <aside
+      ref={drawer}
       role="dialog"
       aria-label="Your builds"
       className="fixed inset-y-0 left-0 z-30 flex w-96 max-w-[92vw] animate-arrive flex-col border-r border-gold bg-surface shadow-[8px_0_30px_rgb(0_0_0/0.7)]"

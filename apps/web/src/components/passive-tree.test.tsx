@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, open, receive } from "@/test/fake-helper";
 import type { Optimize } from "@/lib/optimize-client";
@@ -476,6 +484,39 @@ describe("Passive tree viewer", () => {
 
     elsewhere([build(1, "First")]);
     expect(screen.getByRole("tab", { name: "First" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("does not write an old plan over the one another window saved", async () => {
+    show();
+    await search();
+    chooseClass("Witch");
+    chooseClass("Shadow");
+    const key = "poe2-tree-plan:planner:1:Witch";
+    const theirs = JSON.stringify({ nodes: [1, 2, 3], base: [] });
+    localStorage.setItem(key, theirs);
+    fireEvent(window, new StorageEvent("storage", { key }));
+    chooseClass("Witch");
+    expect(localStorage.getItem(key)).toBe(theirs);
+  });
+
+  it("closes only the edit form on Escape, and leaves other text boxes their own", async () => {
+    show();
+    await search();
+    // In the app React listens on the document itself, so stopping an event does not keep it from
+    // the drawer's own listener there.
+    const escape = (element: HTMLElement) => {
+      const event = createEvent.keyDown(element, { key: "Escape" });
+      event.stopPropagation = () => undefined;
+      fireEvent(element, event);
+    };
+    openDrawer();
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Edit Planner 1" }));
+    escape(within(drawer()).getByRole("button", { name: "Cancel" }));
+    expect(within(drawer()).queryByLabelText("Name")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Planner 1" }), { key: "F2" });
+    escape(screen.getByLabelText(/^New name for/));
+    expect(drawer()).toBeInTheDocument();
   });
 
   it("drops the save form when the build it copies is deleted", async () => {

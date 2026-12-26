@@ -24,7 +24,7 @@ import {
   setSeason,
   type Planner,
 } from "@/lib/planner-store";
-import { savePlan } from "@/lib/use-tree-plan";
+import { PLAN_KEYS, savePlan } from "@/lib/use-tree-plan";
 import { BuildsDrawer, SeasonField } from "./builds-drawer";
 import { useCharacter } from "./character-provider";
 import { Cross } from "./icons";
@@ -137,12 +137,14 @@ function Tabs({
     keep(list);
     if (planner?.id !== id) return;
     // A copy waiting for its name was of the tree that is gone.
-    setNaming(null);
+    setNaming((was) => (was === "new" ? was : null));
     setChosen(tabOf(list.find(isOpen) as Planner));
   };
   // Another window changed the list: take it over, or the next save here would undo it.
   useEffect(() => {
     const listen = (event: StorageEvent) => {
+      // A plan changed there: what is held of it here is old.
+      if (event.key?.startsWith(PLAN_KEYS)) plans.delete(event.key.slice(PLAN_KEYS.length));
       if (event.key !== PLANNERS_KEY && event.key !== null) return;
       const list = loadPlanners();
       for (const { id } of planners) if (!list.some((p) => p.id === id)) forget(id);
@@ -152,7 +154,7 @@ function Tabs({
         return setPlanners(openPlanner(list, planner.id, planner.id));
       }
       setPlanners(list);
-      setNaming(null);
+      setNaming((was) => (was === "new" ? was : null));
       setChosen(tabOf(list.find(isOpen) as Planner));
     };
     window.addEventListener("storage", listen);
