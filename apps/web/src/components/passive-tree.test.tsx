@@ -435,7 +435,11 @@ describe("Passive tree viewer", () => {
     storeSampleCharacter();
     show();
     await search();
-    fireEvent.click(screen.getByRole("button", { name: "Plan another class" }));
+    const another = () => screen.getByRole("button", { name: "Plan another class" });
+    fireEvent.click(another());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(another()).toHaveFocus();
+    fireEvent.click(another());
     fireEvent.click(screen.getByRole("button", { name: "Create tab" }));
     chooseClass("Witch");
     expect(screen.getByLabelText("Ascendancy")).toBeEnabled();
@@ -461,6 +465,52 @@ describe("Passive tree viewer", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Planner 1" })).toHaveFocus();
     expect(screen.getByLabelText("Class")).toHaveValue("Shadow");
+  });
+
+  it("does not delete a build when Enter is held on its button", async () => {
+    show();
+    await search();
+    newTab();
+    openDrawer();
+    const trash = within(drawer()).getByRole("button", { name: "Delete Planner 2" });
+    expect(fireEvent.keyDown(trash, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(trash, { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  it("takes over builds made or deleted in another window", async () => {
+    show();
+    await search();
+    newTab("Mine");
+    const elsewhere = (list: object[]) => {
+      localStorage.setItem("poe2-tree-planners", JSON.stringify(list));
+      fireEvent(window, new StorageEvent("storage", { key: "poe2-tree-planners" }));
+    };
+    const build = (id: number, name: string) => ({ id, name, className: "", ascendancy: "" });
+    elsewhere([build(1, "First"), build(2, "Mine"), build(3, "Theirs")]);
+    expect(screen.getByRole("tab", { name: "Mine" })).toHaveAttribute("aria-selected", "true");
+    newTab("Next");
+    expect(localStorage.getItem("poe2-tree-planners")).toContain("Theirs");
+
+    elsewhere([build(1, "First")]);
+    expect(screen.getByRole("tab", { name: "First" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("drops the save form when the build it copies is deleted", async () => {
+    show();
+    await search();
+    newTab("Copied");
+    chooseClass("Witch");
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new tab" }));
+    deleteBuild("Copied");
+    expect(screen.queryByLabelText("Save this tree as")).not.toBeInTheDocument();
+  });
+
+  it("closes the drawer on Escape from the tree as well", async () => {
+    show();
+    await search();
+    openDrawer();
+    press("Escape");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("puts a new build in the character's season, and lets the user change it", async () => {

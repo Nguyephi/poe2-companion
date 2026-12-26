@@ -90,7 +90,7 @@ function Slot({ slot, item, opens, className, style }: SlotProps) {
         <div
           id={tooltip}
           role="tooltip"
-          className={`absolute top-full z-20 w-72 max-w-[85vw] pt-1 text-base ${opens}`}
+          className={`absolute top-full z-20 w-72 pt-1 text-base ${opens} max-sm:fixed max-sm:inset-x-2 max-sm:top-auto max-sm:bottom-2 max-sm:max-h-[60dvh] max-sm:w-auto max-sm:translate-x-0 max-sm:overflow-y-auto`}
         >
           <ItemBreakdown item={item} />
         </div>

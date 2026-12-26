@@ -16,6 +16,7 @@ import {
   openPlanner,
   pinPlanner,
   planKeyOf,
+  PLANNERS_KEY,
   removePlanner,
   renamePlanner,
   savePlanners,
@@ -117,6 +118,8 @@ function Tabs({
   };
   // The id of what to focus once the bar has been redrawn.
   const focusNext = useRef<string | null>(null);
+  /** The button a new tab was asked for with, to go back to if it is cancelled. */
+  const asked = useRef("new-tab");
   const open = (id: string) => {
     // Already open: nothing redraws, so focus it now and leave no request waiting.
     if (id === active) return document.getElementById(`tab-${id}`)?.focus();
@@ -134,8 +137,29 @@ function Tabs({
     const list = removePlanner(planners, id);
     forget(id);
     keep(list);
-    if (planner?.id === id) setChosen(tabOf(list.find(isOpen) as Planner));
+    if (planner?.id !== id) return;
+    // A copy waiting for its name was of the tree that is gone.
+    setNaming(null);
+    setChosen(tabOf(list.find(isOpen) as Planner));
   };
+  // Another window changed the list: take it over, or the next save here would undo it.
+  useEffect(() => {
+    const listen = (event: StorageEvent) => {
+      if (event.key !== PLANNERS_KEY && event.key !== null) return;
+      const list = loadPlanners();
+      for (const { id } of planners) if (!list.some((p) => p.id === id)) forget(id);
+      if (!planner) return setPlanners(list);
+      if (list.some((p) => p.id === planner.id)) {
+        // Closed over there, but still in use here.
+        return setPlanners(openPlanner(list, planner.id, planner.id));
+      }
+      setPlanners(list);
+      setNaming(null);
+      setChosen(tabOf(list.find(isOpen) as Planner));
+    };
+    window.addEventListener("storage", listen);
+    return () => window.removeEventListener("storage", listen);
+  });
   /** Takes the tab away; the build stays in the drawer. */
   const close = (id: number) => {
     const at = tabs.findIndex((p) => p.id === id);
@@ -196,7 +220,7 @@ function Tabs({
           season={character?.build.league ?? seasons[0] ?? ""}
           onCreate={create}
           onCancel={() => {
-            focusNext.current = naming === "new" ? "new-tab" : "save-as-tab";
+            focusNext.current = naming === "new" ? asked.current : "save-as-tab";
             setNaming(null);
           }}
         />
@@ -298,7 +322,10 @@ function Tabs({
         aria-label="New planner"
         title="New planner"
         disabled={planners.length >= MAX_PLANNERS}
-        onClick={() => setNaming("new")}
+        onClick={() => {
+          asked.current = "new-tab";
+          setNaming("new");
+        }}
       >
         +
       </button>
@@ -317,7 +344,14 @@ function Tabs({
       plans={plans}
       withGear={withGear}
       onWithGear={setWithGear}
-      onNewTab={planners.length < MAX_PLANNERS ? () => setNaming("new") : null}
+      onNewTab={
+        planners.length < MAX_PLANNERS
+          ? () => {
+              asked.current = "plan-another";
+              setNaming("new");
+            }
+          : null
+      }
       onSaveAs={
         planners.length < MAX_PLANNERS ? (take) => setNaming({ first: take(), take }) : null
       }

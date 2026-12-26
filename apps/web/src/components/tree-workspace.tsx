@@ -513,7 +513,7 @@ export function TreeWorkspace({
   const menu =
     "w-44 cursor-pointer border border-gold-deep bg-background p-1.5 text-base text-foreground hover:border-gold disabled:cursor-default disabled:opacity-50";
   const controls = (
-    <div className="flex w-max flex-col gap-1 border border-line bg-surface/90 p-2 text-xs">
+    <div className="flex w-max max-w-[calc(100vw-4rem)] flex-col gap-1 border border-line bg-surface/90 p-2 text-xs">
       {tab.kind === "character" ? (
         <p className="px-1 text-sm">
           {className ?? "Unknown class"}
@@ -559,6 +559,7 @@ export function TreeWorkspace({
       {own && (
         <button
           type="button"
+          id="plan-another"
           className="w-fit px-1 text-sm text-gold underline disabled:opacity-40"
           disabled={!onNewTab}
           onClick={() => onNewTab?.()}
