@@ -48,6 +48,8 @@ export interface PaintState {
   previewCut?: ReadonlySet<number>;
   /** Nodes the user locked. */
   locked?: ReadonlySet<number>;
+  /** The picture of a padlock; without it, or until it is there, a plain one is drawn. */
+  padlock?: CanvasImageSource | null;
   /** The game's pictures; without them the map draws its own shapes. */
   art?: TreeArt | null;
   /** What to show in the middle, and how far the class's start is from the top, clockwise. */
@@ -67,6 +69,10 @@ const TEXT = "#ece8df";
 const MATCH = "#6fcf7f";
 const GIVES = "#ffd76a";
 const CUT = "#ee6a5f";
+/** For locks: a red found nowhere else on the map but on what is being removed, which has a cross. */
+const SEAL = "#ff4b36";
+/** The least a padlock is drawn at, in pixels, so that it is seen with the whole tree in view. */
+const LOCK_PX = 40;
 
 /** Radius in world units, and the least it is drawn at, in pixels. */
 export const SIZE: Record<SearchKind, number> = {
@@ -361,14 +367,47 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   mark(previewAdd, TEXT, true);
   mark(previewCut, CUT, true, "cross");
 
-  // A padlock at the corner of each locked node: shape, not colour.
+  // A chain around each locked node, glowing, and a padlock hanging from it: shape, not colour.
   for (const id of locked ?? []) {
     const n = byId.get(id);
     if (!n || !inView(n)) continue;
     const r = radius(n);
-    const w = Math.max(r * 0.7, 9);
-    const x = sx(n) + r * 0.75;
-    const y = sy(n) - r * 0.75;
+    const chain = Math.max(r + 5, 9);
+    ctx.strokeStyle = SEAL;
+    for (const [width, alpha] of [
+      [22, 0.16],
+      [11, 0.32],
+    ] as const) {
+      ctx.lineWidth = width;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(sx(n), sy(n), chain, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 4;
+    ctx.setLineDash([6, 3]);
+    ctx.beginPath();
+    ctx.arc(sx(n), sy(n), chain, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const high = Math.max(r * 1.3, LOCK_PX);
+    const x = sx(n);
+    const top = sy(n) + chain - high * 0.22;
+    // Dark behind it, so that it does not drown in the nodes and paths around.
+    ctx.fillStyle = "#0c1119";
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.arc(x, top + high * 0.52, high * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    if (state.padlock) {
+      ctx.drawImage(state.padlock, x - high * 0.4, top, high * 0.8, high);
+      continue;
+    }
+    const w = high * 0.6;
+    const y = top + high * 0.45;
     ctx.lineWidth = Math.max(w * 0.18, 1.5);
     ctx.strokeStyle = TEXT;
     ctx.beginPath();

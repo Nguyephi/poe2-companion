@@ -78,6 +78,19 @@ export function TreeCanvas(props: Props) {
   const ratio = useRef(1);
   const latest = useRef(props);
   const paint = useRef<() => void>(() => undefined);
+  /** Our own picture of a padlock, once it has loaded. */
+  const padlock = useRef<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const picture = new Image();
+    picture.onload = () => {
+      padlock.current = picture;
+      paint.current();
+    };
+    picture.src = "/art/padlock.webp";
+    return () => {
+      picture.onload = null;
+    };
+  }, []);
   const overlay = useRef<HTMLDivElement>(null);
   /** The view is set once; choosing another ascendancy must not move the map. */
   const placed = useRef(false);
@@ -153,6 +166,7 @@ export function TreeCanvas(props: Props) {
         previewAdd,
         previewCut,
         locked,
+        padlock: padlock.current,
         art,
         portrait,
       });

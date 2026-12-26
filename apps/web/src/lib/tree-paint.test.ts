@@ -210,6 +210,18 @@ describe("paintTree", () => {
     expect(count(kept.calls, "strokeRect")).toBe(count(plain.calls, "strokeRect") + 1);
   });
 
+  it("draws the padlock big enough to see with the whole tree in view", () => {
+    const padlock = {} as CanvasImageSource;
+    const heightAt = (scale: number) => {
+      const { ctx, calls } = recorder();
+      const view = { x: 100, y: 100, scale };
+      paintTree(ctx, { ...base, view, allocated: new Set([1]), locked: new Set([1]), padlock });
+      return calls.find((c) => c.op === "drawImage")?.args[4];
+    };
+    expect(heightAt(0.01)).toBeGreaterThanOrEqual(24);
+    expect(heightAt(1)).toBeGreaterThan(heightAt(0.01) as number);
+  });
+
   it("colours a node by what it gives, and keeps a gold frame on allocated ones", () => {
     const all = [node(1, 0, 0, { stats: ["15% increased Fire Damage"] })];
     const one = { ...base, nodes: all, byId: new Map(all.map((n) => [n.id, n])) };

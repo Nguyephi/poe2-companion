@@ -260,6 +260,23 @@ const MATERIALS = {
     gloss: 0.32,
     tight: 20,
   },
+  brass: {
+    colour: [0.62, 0.36, 0.085],
+    worn: [0.5, 1.15],
+    shine: 0.3,
+    tint: 1,
+    gloss: 0.5,
+    tight: 24,
+  },
+  enamel: {
+    colour: [0.62, 0.018, 0.012],
+    worn: [0.6, 1.15],
+    shine: 0.12,
+    tint: 0.3,
+    gloss: 0.6,
+    tight: 40,
+    glow: 0.25,
+  },
   steel: {
     colour: [0.075, 0.076, 0.082],
     worn: [0.3, 1.3],
@@ -900,6 +917,36 @@ const GEAR = {
   },
   "life-flask": { size: [1, 2], shape: (x, y, z) => flask(x, y, z, "red") },
   "mana-flask": { size: [1, 2], shape: (x, y, z) => flask(x, y, z, "blue") },
+  // Hangs from the nodes locked on the tree. Bold, since it is mostly seen very small.
+  padlock: {
+    size: [0.8, 1],
+    shape(x, y, z) {
+      const ax = abs(x),
+        low = y + 0.32,
+        wide = 0.6 - 0.32 * step(0.05, -0.62, low);
+      const flat = smax(ax - wide, abs(low) - 0.56, 0.12);
+      put(smax(flat, abs(z) - 0.2 + 0.1 * (x * x + low * low), 0.06) * 0.8, "enamel");
+      put(max(abs(flat + 0.04) - 0.055, abs(z) - 0.24) * 0.8, "brass");
+      put(
+        min(
+          max(hypot(hypot(x, max(0, y - 0.42)) - 0.36, z) - 0.115, 0.1 - y),
+          cap(ax, y, z, 0.36, 0.1, 0, 0.36, 0.42, 0, 0.115),
+        ),
+        "blade",
+      );
+      put(
+        max(
+          min(
+            hypot(x, low - 0.1) - 0.145,
+            max(ax - 0.05 - 0.09 * clamp(0.1 - low, 0, 0.4), abs(low + 0.1) - 0.22),
+          ),
+          abs(z - 0.2) - 0.05,
+        ),
+        "brass",
+      );
+      put(hypot(ax - 0.42, low - 0.36, z - 0.19) - 0.06, "blade");
+    },
+  },
   // The slab the gear lies on: worn stone, scraped from top to bottom.
   wall: {
     size: [1, 1],
