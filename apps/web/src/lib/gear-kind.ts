@@ -1,27 +1,29 @@
-/** Which drawing an item gets in its slot. */
-export type GearKind =
-  | "helmet"
-  | "body"
-  | "gloves"
-  | "boots"
-  | "belt"
-  | "ring"
-  | "amulet"
-  | "life-flask"
-  | "mana-flask"
-  | "charm"
-  | "blade"
-  | "bow"
-  | "crossbow"
-  | "quiver"
-  | "shield"
-  | "focus"
-  | "staff"
-  | "wand"
-  | "mace"
-  | "axe"
-  | "spear"
-  | "other";
+/** Which picture an item gets in its slot: `public/art/<kind>.webp`. */
+export const GEAR_KINDS = [
+  "helmet",
+  "body",
+  "gloves",
+  "boots",
+  "belt",
+  "ring",
+  "amulet",
+  "life-flask",
+  "mana-flask",
+  "charm",
+  "blade",
+  "bow",
+  "crossbow",
+  "quiver",
+  "shield",
+  "focus",
+  "staff",
+  "wand",
+  "mace",
+  "axe",
+  "spear",
+  "other",
+] as const;
+export type GearKind = (typeof GEAR_KINDS)[number];
 
 const BY_SLOT: [RegExp, GearKind][] = [
   [/^Helmet/, "helmet"],

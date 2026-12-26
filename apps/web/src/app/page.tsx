@@ -1,26 +1,31 @@
 import Link from "next/link";
-import { Watcher } from "@/components/ornaments";
+import { PobGuide } from "@/components/pob-guide";
+import { Statue } from "@/components/ornaments";
 import { MyCharacter } from "@/components/my-character";
 import { Keys } from "@/components/keys";
 import { Panel } from "@/components/panel";
 
 const SECTIONS = [
   [
+    "/tree",
+    "Build Planner",
+    "Plan any class on the game's own passive tree and watch your numbers change.",
+  ],
+  [
     "/loot",
     "Loot appraisal",
     "See every modifier, tier and roll range of the item you just checked.",
   ],
-  [
-    "/tree",
-    "Passive tree",
-    "Plan passive nodes on the game's own tree and watch your numbers change.",
-  ],
+  ["/character", "Equipped gear", "What your character wears, with every stat on each piece."],
 ] as const;
 
 export default function Home() {
   return (
     <div className="relative">
-      <Watcher className="absolute -top-10 right-0 -z-10 h-96 opacity-60 max-sm:opacity-20" />
+      <Statue
+        figure="angel"
+        className="absolute -top-8 right-[clamp(-14rem,calc((50rem-100vw)/2),0rem)] -z-10 h-[28rem] w-auto opacity-80 max-xl:opacity-25"
+      />
       <h1 className="text-4xl font-semibold sm:text-5xl">
         Hover an item.
         <br />
@@ -40,6 +45,7 @@ export default function Home() {
       </p>
 
       <MyCharacter />
+      <PobGuide />
 
       <Panel className="mt-12">
         <ul className="divide-y divide-line">

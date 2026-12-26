@@ -5,9 +5,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { gearKind } from "@/lib/gear-kind";
 import { itemName } from "@/lib/item-name";
 import { rarityClass } from "@/lib/rarity";
-import { GearArt, GearArtDefs } from "./gear-art";
+import { GearArt } from "./gear-art";
 import { ItemBreakdown } from "./item-breakdown";
-import { Plaque, Watcher } from "./ornaments";
+import { Plaque, Statue } from "./ornaments";
 
 const LEFT = "left-0";
 const MIDDLE = "left-1/2 -translate-x-1/2";
@@ -67,7 +67,7 @@ function Slot({ slot, item, opens, className, style }: SlotProps) {
     return (
       <li className={className} style={style}>
         <div className="slot slot-empty relative h-full w-full p-[8%]">
-          <div aria-hidden className="tiles absolute inset-0 opacity-10" />
+          <div aria-hidden className="tiles absolute inset-0 opacity-25" />
           <GearArt kind={kind} empty />
           <span className="sr-only">{`${slot}: empty`}</span>
         </div>
@@ -117,14 +117,13 @@ export function Equipment({ equipped }: { equipped: PobEquippedItem[] }) {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <GearArtDefs />
       <Plaque>Equipped</Plaque>
       <div className="slab relative">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <Watcher className="absolute top-[1%] left-[21%] h-[52%] opacity-70" />
-          <Watcher className="absolute top-[1%] right-[21%] h-[52%] -scale-x-100 opacity-70" />
-          <Watcher className="absolute top-[53%] left-[-1%] h-[62%] opacity-45" />
-          <Watcher className="absolute top-[53%] right-[-1%] h-[62%] -scale-x-100 opacity-45" />
+          <Statue className="absolute top-[1%] left-[18.4%] h-[54%] w-auto" />
+          <Statue className="absolute top-[1%] right-[18.4%] h-[54%] w-auto -scale-x-100" />
+          <Statue className="absolute top-[53%] left-[-2%] h-[62%] w-auto opacity-70" />
+          <Statue className="absolute top-[53%] right-[-2%] h-[62%] w-auto -scale-x-100 opacity-70" />
         </div>
         <ul aria-label="Equipped gear" className="relative aspect-[10/9.7]">
           {SLOTS.map(([slot, [left, top, width, height], opens]) => (

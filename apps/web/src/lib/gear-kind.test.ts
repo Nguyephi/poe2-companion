@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { gearKind } from "./gear-kind";
+import { GEAR_KINDS, gearKind } from "./gear-kind";
 
 const item = (itemClass: string | null, baseType: string | null = null) => ({
   itemClass,
@@ -46,5 +47,11 @@ describe("gearKind", () => {
 
   it("has a drawing for a slot it does not know", () => {
     expect(gearKind("Something new")).toBe("other");
+  });
+});
+
+describe("gear pictures", () => {
+  it.each(GEAR_KINDS)("has one for %s", (kind) => {
+    expect(existsSync(`public/art/${kind}.webp`)).toBe(true);
   });
 });
