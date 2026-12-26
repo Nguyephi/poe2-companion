@@ -46,7 +46,8 @@ export function BuildsDrawer({
       const on = event.target;
       if (event.key !== "Escape") return;
       if (on instanceof Element && on.closest("input, select, textarea")) return;
-      if (on instanceof Node && drawer.current?.contains(on)) return;
+      // The path as it was when the key was pressed: closing the form takes its button away.
+      if (drawer.current && event.composedPath().includes(drawer.current)) return;
       onClose();
     };
     document.addEventListener("keydown", listen);
