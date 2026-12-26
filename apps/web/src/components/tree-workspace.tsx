@@ -226,16 +226,22 @@ export function TreeWorkspace({
       all,
       giving: new Set([...all].filter((id) => allocated.has(id))),
       tints: locks.length > 0 ? tintsOf(locks, statNodes) : undefined,
+      pointed:
+        pointed === null || locks.some((l) => l.key === pointed)
+          ? undefined
+          : new Set(statNodes.get(pointed) ?? NO_IDS),
     };
   }, [locks, pointed, statNodes, allocated]);
   /** Locks a stat's nodes on the map, or lets go of them; `show` also moves the map there. */
   const lockStat = (key: string, show: boolean) => {
-    const next = toggleStatLock(locks, key);
+    // Those the panel does not have now, such as gear's under "Tree only", stay for when it does,
+    // unless their colours are needed.
+    const next = toggleStatLock(statLocks, key) ?? toggleStatLock(locks, key);
     if (!next) {
       return setNotice(`${locks.length} stats are locked, which is the most. Unlock one first.`);
     }
     setStatLocks(next);
-    if (next.length < locks.length) return setNotice(`Unlocked "${textOf.get(key)}".`);
+    if (!next.some((l) => l.key === key)) return setNotice(`Unlocked "${textOf.get(key)}".`);
     const all = statNodes.get(key) ?? NO_IDS;
     const giving = all.filter((id) => allocated.has(id));
     if (show) setFrame((was) => ({ ids: giving, seq: (was?.seq ?? 0) + 1 }));
@@ -418,8 +424,10 @@ export function TreeWorkspace({
       if (key === "z" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         undo();
-      } else if (key === "l" && !event.ctrlKey && !event.metaKey && previewId !== null) {
-        lock(previewId);
+      } else if (key === "l" && !event.ctrlKey && !event.metaKey) {
+        // What the pointer is on: a stat in the panel, else a node.
+        if (pointed !== null) lockStat(pointed, false);
+        else if (previewId !== null) lock(previewId);
       }
     };
   });
@@ -649,6 +657,7 @@ export function TreeWorkspace({
               matches={lit?.all ?? matches}
               giving={lit?.giving}
               tints={lit?.tints}
+              pointed={lit?.pointed}
               selectedId={selectedId}
               hoveredId={hoveredId}
               focus={focus}
@@ -676,32 +685,39 @@ export function TreeWorkspace({
                   </p>
                 )}
                 {locks.length > 0 && (
-                  <ul aria-label="Locked stats" className="flex flex-col items-start gap-1">
+                  <ul
+                    aria-label="Locked stats"
+                    className="pointer-events-auto flex max-h-20 max-w-full flex-col items-start gap-1 overflow-y-auto sm:max-h-56"
+                  >
                     {locks.map(({ key, colour }) => (
                       <li key={key}>
                         <button
                           type="button"
-                          className={`${small} pointer-events-auto flex items-center gap-2 text-left`}
+                          className={`${small} flex max-w-72 items-center gap-2 text-left`}
                           aria-label={`Unlock ${textOf.get(key)}`}
-                          onClick={() => lockStat(key, false)}
+                          title={textOf.get(key)}
+                          onClick={(event) => {
+                            // The button goes away: the focus moves to the next one, or the map.
+                            const row = event.currentTarget.closest("li");
+                            const next = row?.nextElementSibling ?? row?.previousElementSibling;
+                            const to = locks.length > 1 ? next?.querySelector("button") : null;
+                            (to ?? document.querySelector<HTMLElement>("canvas"))?.focus();
+                            lockStat(key, false);
+                          }}
                         >
                           <span
                             aria-hidden
                             className="size-3 shrink-0 rounded-full border-2"
                             style={{ borderColor: colour }}
                           />
-                          {textOf.get(key)}
+                          <span className="truncate">{textOf.get(key)}</span>
                           <span aria-hidden>×</span>
                         </button>
                       </li>
                     ))}
                     {locks.length > 1 && (
                       <li>
-                        <button
-                          type="button"
-                          className={`${small} pointer-events-auto`}
-                          onClick={dropStats}
-                        >
+                        <button type="button" className={small} onClick={dropStats}>
                           Unlock all stats
                         </button>
                       </li>

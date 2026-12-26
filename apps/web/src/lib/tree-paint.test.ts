@@ -85,6 +85,19 @@ describe("a stat's nodes", () => {
     expect(ringsAt(calls, 200)).not.toContain("#ffd76a");
   });
 
+  it("rings what is pointed at in white, also on nodes that have a locked stat", () => {
+    const { ctx, calls } = recorder();
+    paintTree(ctx, {
+      ...base,
+      matches: new Set([1, 2]),
+      giving: new Set<number>(),
+      tints: new Map([[1, ["#aaaaaa"]]]),
+      pointed: new Set([1, 2]),
+    });
+    expect(ringsAt(calls, 100)).toEqual(["#aaaaaa", "#ece8df"]);
+    expect(ringsAt(calls, 200)).toEqual(["#ece8df"]);
+  });
+
   it("rings a node once in the colour of each locked stat it has", () => {
     const { ctx, calls } = recorder();
     paintTree(ctx, {
@@ -218,7 +231,9 @@ describe("paintTree", () => {
       paintTree(ctx, { ...base, view, allocated: new Set([1]), locked: new Set([1]), padlock });
       return calls.find((c) => c.op === "drawImage")?.args[4];
     };
-    expect(heightAt(0.01)).toBeGreaterThanOrEqual(24);
+    expect(heightAt(0.01)).toBeGreaterThanOrEqual(15);
+    // Noticed by its ring, not by covering what is around it.
+    expect(heightAt(0.17)).toBeLessThanOrEqual(24);
     expect(heightAt(1)).toBeGreaterThan(heightAt(0.01) as number);
   });
 

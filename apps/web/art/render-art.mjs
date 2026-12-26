@@ -268,6 +268,15 @@ const MATERIALS = {
     gloss: 0.5,
     tight: 24,
   },
+  silver: {
+    colour: [0.9, 0.86, 0.76],
+    worn: [0.75, 1.1],
+    shine: 0.35,
+    tint: 0.2,
+    gloss: 0.5,
+    tight: 24,
+    glow: 0.35,
+  },
   enamel: {
     colour: [0.62, 0.018, 0.012],
     worn: [0.6, 1.15],
@@ -922,29 +931,24 @@ const GEAR = {
     size: [0.8, 1],
     shape(x, y, z) {
       const ax = abs(x),
-        low = y + 0.32,
-        wide = 0.6 - 0.32 * step(0.05, -0.62, low);
-      const flat = smax(ax - wide, abs(low) - 0.56, 0.12);
-      put(smax(flat, abs(z) - 0.2 + 0.1 * (x * x + low * low), 0.06) * 0.8, "enamel");
-      put(max(abs(flat + 0.04) - 0.055, abs(z) - 0.24) * 0.8, "brass");
+        low = y + 0.34,
+        flat = box(x, low, 0, 0.72, 0.52, 1, 0.16);
+      put(max(flat, abs(z) - 0.22 + 0.12 * (x * x + low * low)) * 0.8, "enamel");
+      put(max(abs(flat + 0.03) - 0.045, abs(z) - 0.24) * 0.8, "brass");
       put(
         min(
-          max(hypot(hypot(x, max(0, y - 0.42)) - 0.36, z) - 0.115, 0.1 - y),
-          cap(ax, y, z, 0.36, 0.1, 0, 0.36, 0.42, 0, 0.115),
+          max(hypot(hypot(x, max(0, y - 0.36)) - 0.38, z) - 0.17, 0.1 - y),
+          cap(ax, y, z, 0.38, 0.1, 0, 0.38, 0.36, 0, 0.17),
         ),
-        "blade",
+        "silver",
       );
       put(
         max(
-          min(
-            hypot(x, low - 0.1) - 0.145,
-            max(ax - 0.05 - 0.09 * clamp(0.1 - low, 0, 0.4), abs(low + 0.1) - 0.22),
-          ),
-          abs(z - 0.2) - 0.05,
+          min(hypot(x, low - 0.1) - 0.17, max(ax - 0.085, abs(low + 0.14) - 0.22)),
+          abs(z - 0.22) - 0.05,
         ),
         "brass",
       );
-      put(hypot(ax - 0.42, low - 0.36, z - 0.19) - 0.06, "blade");
     },
   },
   // The slab the gear lies on: worn stone, scraped from top to bottom.

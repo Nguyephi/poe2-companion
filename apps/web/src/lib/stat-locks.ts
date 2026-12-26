@@ -4,8 +4,8 @@ export interface StatLock {
   colour: string;
 }
 
-/** Far apart, and told apart from the map's own gold paths and blue frames when drawn as rings. */
-export const LOCK_COLOURS = ["#ffd75e", "#4fd8ff", "#ff6fb5", "#7dff8a", "#b79bff", "#ff8a3c"];
+/** Far apart, and none the map's own gold, green, red or white. */
+export const LOCK_COLOURS = ["#4fd8ff", "#ff6fb5", "#d8ff3d", "#a98bff", "#ff8a3c", "#4a7dff"];
 
 /** Locks a stat in the first free colour, or lets go of it. Null when every colour is taken. */
 export function toggleStatLock(locks: readonly StatLock[], key: string): StatLock[] | null {

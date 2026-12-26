@@ -503,9 +503,32 @@ describe("Passive tree viewer", () => {
 
     fireEvent.contextMenu(stat(attack));
     expect(locked()).toEqual([`Unlock ${other}`]);
-    fireEvent.keyDown(stat(attack), { key: "l" });
+    // L goes to the stat pointed at, not to a node picked before.
+    fireEvent.pointerEnter(stat(attack));
+    fireEvent.keyDown(document.body, { key: "l" });
+    expect(locked()).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Unlock all stats" }));
     expect(locked()).toEqual([]);
+  });
+
+  it("keeps a gear stat locked while the gear is left out", async () => {
+    storeSampleCharacter();
+    show();
+    await search();
+    const names = () =>
+      within(screen.getByRole("group", { name: "Stat totals" }))
+        .getAllByRole("button", { pressed: false })
+        .map((b) => b.textContent!);
+    const add = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const tree = names();
+    const keyOf = (text: string) => text.replace(/[\d.+-]+/g, "#");
+    add("With gear");
+    const gear = names().find((text) => !tree.some((t) => keyOf(t) === keyOf(text)))!;
+    fireEvent.contextMenu(screen.getByRole("button", { name: gear }));
+    add("Tree only");
+    fireEvent.contextMenu(screen.getByRole("button", { name: tree[0]! }));
+    add("With gear");
+    expect(screen.getByRole("button", { name: gear })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("tells the other pages which class is open", async () => {

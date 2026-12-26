@@ -126,7 +126,8 @@ export function TreeStats(props: {
 
         {props.onLock && props.rows.length > 0 && (
           <p className="mb-2 text-sm text-muted">
-            Point at a stat to see its nodes. Right-click to lock it, and lock more to compare.
+            Point at a stat to see its nodes. Right-click it, tap it or press L to lock it, and lock
+            more to compare.
           </p>
         )}
 

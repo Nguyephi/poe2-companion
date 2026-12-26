@@ -27,6 +27,8 @@ interface Props {
   giving?: ReadonlySet<number>;
   /** The colours of the locked stats each node has. */
   tints?: ReadonlyMap<number, readonly string[]>;
+  /** While stats are locked: the nodes of another one that is pointed at. */
+  pointed?: ReadonlySet<number>;
   selectedId: number | null;
   hoveredId: number | null;
   added?: ReadonlySet<number>;
@@ -147,7 +149,7 @@ export function TreeCanvas(props: Props) {
       placeCentre();
       const context = element.getContext("2d");
       if (!context) return;
-      const { allocated, matches, giving, tints, selectedId, hoveredId } = latest.current;
+      const { allocated, matches, giving, tints, pointed, selectedId, hoveredId } = latest.current;
       const { added, removed, previewAdd, previewCut, locked, art, portrait } = latest.current;
       paintTree(context, {
         nodes,
@@ -159,6 +161,7 @@ export function TreeCanvas(props: Props) {
         matches,
         giving,
         tints,
+        pointed,
         selectedId,
         hoveredId,
         added,
