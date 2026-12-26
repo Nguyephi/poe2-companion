@@ -33,7 +33,8 @@ const unsaved = new Map<string, string>();
 
 function read(key: string): string | null {
   try {
-    return localStorage.getItem(key) ?? unsaved.get(key) ?? null;
+    // First what could not be saved: it is newer than what is stored.
+    return unsaved.get(key) ?? localStorage.getItem(key);
   } catch {
     return unsaved.get(key) ?? null;
   }
