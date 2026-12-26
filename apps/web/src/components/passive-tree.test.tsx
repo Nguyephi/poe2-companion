@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket } from "@/test/fake-helper";
+import type { Optimize } from "@/lib/optimize-client";
 import { passiveTree } from "@poe2/data/passive-tree";
 import { SAMPLE_XML, storeSampleCharacter } from "@/test/pob";
 import { Providers } from "@/test/providers";
@@ -37,8 +38,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = (loadTree?: () => Promise<never>) =>
-  render(<PassiveTreeViewer {...(loadTree ? { loadTree } : {})} />, { wrapper: Providers });
+const show = (loadTree?: () => Promise<never>, optimize?: Optimize) =>
+  render(
+    <PassiveTreeViewer {...(loadTree ? { loadTree } : {})} {...(optimize ? { optimize } : {})} />,
+    { wrapper: Providers },
+  );
 const search = () => screen.findByRole("searchbox", { name: "Search the tree" });
 const results = () => screen.getByRole("list", { name: "Search results" });
 
@@ -358,6 +362,196 @@ describe("Passive tree viewer", () => {
         expect(
           within(panel()).getByRole("list", { name: "If you click this node" }),
         ).toBeInTheDocument();
+      });
+    });
+
+    describe("filling the tree", () => {
+      /** An optimizer that answers at once with a fixed set, and records what it was asked. */
+      const fake = (allocated: number[]) => {
+        const asked: Parameters<Optimize>[0][] = [];
+        const optimize: Optimize = (input) => {
+          asked.push(input);
+          return {
+            result: Promise.resolve({
+              allocated,
+              score: 12.5,
+              main: allocated.length,
+              ascendancy: 0,
+            }),
+            cancel: () => {},
+          };
+        };
+        return { optimize, asked };
+      };
+      const fill = () => screen.getByRole("button", { name: "Fill the tree" });
+      const classStart = () => {
+        const start = passiveTree.nodes.find((n) => n.classStart?.includes(0));
+        if (!start) throw new Error("no class start");
+        return start;
+      };
+
+      /** A node a few steps from the class start with a name no other node has, and the way there. */
+      const nearby = () => {
+        const seen = new Map<string, number>();
+        for (const n of passiveTree.nodes) seen.set(n.name, (seen.get(n.name) ?? 0) + 1);
+        const from = new Map<number, number[]>([[classStart().id, []]]);
+        const queue = [classStart().id];
+        for (let at = 0; at < queue.length; at++) {
+          const id = queue[at] as number;
+          const node = passiveTree.nodes.find((n) => n.id === id);
+          for (const next of node?.links ?? []) {
+            const target = passiveTree.nodes.find((n) => n.id === next);
+            if (
+              !target ||
+              from.has(next) ||
+              target.ascendancy ||
+              target.classStart ||
+              target.blighted
+            )
+              continue;
+            from.set(next, [...(from.get(id) ?? []), next]);
+            queue.push(next);
+            if (target.name && seen.get(target.name) === 1)
+              return { node: target, path: from.get(next) ?? [] };
+          }
+        }
+        throw new Error("no uniquely named node near the start");
+      };
+
+      it("needs a class first, then asks for the points and stats that were chosen", async () => {
+        const { optimize, asked } = fake([]);
+        show(undefined, optimize);
+        await search();
+        expect(fill()).toBeDisabled();
+
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.change(screen.getByLabelText("Points to spend"), { target: { value: "40" } });
+        fireEvent.click(fill());
+
+        await waitFor(() => expect(asked).toHaveLength(1));
+        expect(asked[0]?.budget.main).toBe(40);
+        expect(asked[0]?.roots).toContain(classStart().id);
+        expect(Object.keys(asked[0]?.objective ?? {}).length).toBeGreaterThan(0);
+      });
+
+      it("puts the result in the plan, says what it did, and undo takes it back", async () => {
+        const { node: wanted, path } = nearby();
+        void wanted;
+        const { optimize } = fake(path);
+        show(undefined, optimize);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.click(fill());
+
+        await waitFor(() =>
+          expect(screen.getByTestId("plan-summary")).toHaveTextContent(
+            new RegExp(`\\+${path.length},`),
+          ),
+        );
+        expect(
+          screen.getByText(new RegExp(`Filled: ${path.length} points? and`)),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+        expect(screen.getByTestId("plan-summary")).toHaveTextContent("+0,");
+      });
+
+      it("needs a weight before it will fill for your own stats", async () => {
+        const { optimize } = fake([]);
+        show(undefined, optimize);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.change(screen.getByLabelText("Maximize"), { target: { value: "custom" } });
+        expect(fill()).toBeDisabled();
+
+        fireEvent.change(screen.getByLabelText("Find a stat to weigh"), {
+          target: { value: "attack speed" },
+        });
+        const first = within(screen.getByRole("list", { name: "Stats to weigh" })).getAllByRole(
+          "combobox",
+        )[0];
+        if (!first) throw new Error("no stat listed");
+        fireEvent.change(first, { target: { value: "3" } });
+        expect(fill()).toBeEnabled();
+      });
+
+      it("says so when the search is cancelled or fails, and fills nothing", async () => {
+        let cancel = () => {};
+        const hanging: Optimize = () => {
+          let settle: (value: null) => void = () => {};
+          const result = new Promise<null>((resolve) => {
+            settle = resolve;
+          });
+          cancel = () => settle(null);
+          return { result, cancel };
+        };
+        show(undefined, hanging);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.click(fill());
+        expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() =>
+          expect(screen.getByTestId("plan-notice")).toHaveTextContent("cancelled"),
+        );
+        expect(screen.getByTestId("plan-summary")).toHaveTextContent("+0,");
+        void cancel;
+      });
+
+      it("ignores an answer that arrives after the class was changed", async () => {
+        let answer: (value: {
+          allocated: number[];
+          score: number;
+          main: number;
+          ascendancy: number;
+        }) => void = () => {};
+        const slow: Optimize = () => ({
+          result: new Promise((resolve) => {
+            answer = resolve;
+          }),
+          cancel: () => {},
+        });
+        show(undefined, slow);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.click(fill());
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[1]?.name },
+        });
+        await act(async () =>
+          answer({ allocated: [nearby().node.id], score: 1, main: 1, ascendancy: 0 }),
+        );
+        expect(screen.getByTestId("plan-summary")).toHaveTextContent("+0,");
+        expect(screen.queryByText(/^Filled:/)).not.toBeInTheDocument();
+      });
+
+      it("keeps a pinned node in the request", async () => {
+        const { node: wanted, path } = nearby();
+        const second = wanted.id;
+        const { optimize, asked } = fake(path);
+        show(undefined, optimize);
+        await search();
+        fireEvent.change(screen.getByLabelText("Class"), {
+          target: { value: passiveTree.classes[0]?.name },
+        });
+        fireEvent.click(fill());
+        await waitFor(() => expect(asked).toHaveLength(1));
+
+        fireEvent.change(await search(), { target: { value: nearby().node.name } });
+        fireEvent.click(within(results()).getAllByRole("button")[0] as HTMLElement);
+        fireEvent.click(screen.getByRole("button", { name: "Keep this node when filling" }));
+        fireEvent.click(fill());
+        await waitFor(() => expect(asked).toHaveLength(2));
+        expect(asked[1]?.pinned).toContain(second);
       });
     });
 

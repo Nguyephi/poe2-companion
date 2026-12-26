@@ -39,3 +39,14 @@ export {
   type StatKind,
   type StatRow,
 } from "./stat-tally";
+
+export {
+  optimizeTree,
+  presetObjective,
+  scoreAllocation,
+  type ObjectivePreset,
+  type Objective,
+  type OptimizeInput,
+  type OptimizeResult,
+  type OptimizerNode,
+} from "./tree-optimizer";

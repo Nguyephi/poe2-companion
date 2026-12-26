@@ -162,6 +162,10 @@ export function useTreePlan(input: Input) {
       if (path.length > 0) change(new Set([...allocated, ...path]));
       return { ok: true, added: path };
     },
+    /** Puts a whole allocation in place of the plan, as one step that undo takes back. */
+    replace(ids: readonly number[]) {
+      change(new Set([...ids, ...(setup?.roots ?? [])]));
+    },
     /** Removes a node and whatever it cuts off. */
     release(id: number): { removed: number[] } {
       if (!setup) return { removed: [] };

@@ -11,8 +11,10 @@ import {
   release,
   setupFor,
 } from "@/lib/tree-allocation";
-import { compareTallies, tally } from "@poe2/engine";
+import { compareTallies, tally, type Objective } from "@poe2/engine";
 import { TreeStats } from "./tree-stats";
+import { optimizeInWorker, type Optimize, type Search } from "@/lib/optimize-client";
+import { OptimizePanel, type Run } from "./optimize-panel";
 import { useTreePlan } from "@/lib/use-tree-plan";
 import { useCharacter } from "./character-provider";
 import { Panel } from "./panel";
@@ -36,7 +38,13 @@ const CHIPS: SearchKind[] = ["keystone", "notable", "mastery", "socket", "small"
 const MAX_LISTED = 50;
 
 /** The passive tree: a map to look around, and a search that lights up matching nodes. */
-export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Loader }) {
+export function PassiveTreeViewer({
+  loadTree = loadFromData,
+  optimize = optimizeInWorker,
+}: {
+  loadTree?: Loader;
+  optimize?: Optimize;
+}) {
   const [tree, setTree] = useState<PassiveTree | null>(null);
   const [failed, setFailed] = useState(false);
   const { character } = useCharacter();
@@ -47,6 +55,9 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
   const [focus, setFocus] = useState<{ id: number; seq: number } | null>(null);
   const [chosenClass, setChosenClass] = useState("");
   const [chosenAscendancy, setChosenAscendancy] = useState("");
+  const [pinned, setPinned] = useState<ReadonlySet<number>>(new Set());
+  const [search, setSearch] = useState<Search | null>(null);
+  const [last, setLast] = useState<Run | null>(null);
   const [noticeState, setNoticeState] = useState({ text: "", n: 0 });
   // A new number each time, so a message that repeats is announced again.
   const setNotice = (text: string) => setNoticeState((was) => ({ text, n: was.n + 1 }));
@@ -96,6 +107,26 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         : `class:${className ?? ""}`,
   });
   const allocated = plan.allocated;
+  const planRef = useRef(plan);
+  const runToken = useRef(0);
+  const searchRef = useRef<Search | null>(null);
+  useEffect(() => {
+    planRef.current = plan;
+  });
+  // Another class, ascendancy or character means a running search is for a plan that is gone;
+  // leaving the page ends it too.
+  const planFor = `${className ?? ""}|${ascendancyName ?? ""}|${character?.importedAt ?? ""}`;
+  useEffect(() => {
+    return () => {
+      // A counter, not a DOM node: the latest value is the one wanted here.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      runToken.current++;
+      searchRef.current?.cancel();
+      searchRef.current = null;
+      setSearch(null);
+      setLast(null);
+    };
+  }, [planFor]);
   const rows = useMemo(() => tally(statsOf(byId, allocated)), [byId, allocated]);
   const characterRows = useMemo(() => tally(statsOf(byId, characterSet)), [byId, characterSet]);
   const changed = useMemo(() => compareTallies(rows, characterRows), [rows, characterRows]);
@@ -120,6 +151,71 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
     for (const id of cut) after.delete(id);
     return compareTallies(tally(statsOf(byId, after)), rows);
   }, [byId, graph, setup, allocated, previewId, rows]);
+
+  // Only nodes that are still allocated stay kept.
+  const kept = useMemo(
+    () => new Set([...pinned].filter((id) => allocated.has(id))),
+    [pinned, allocated],
+  );
+  const statKeys = useMemo(
+    () =>
+      tree
+        ? tally(
+            statsOf(
+              new Map(tree.nodes.map((n) => [n.id, n])),
+              tree.nodes.map((n) => n.id),
+            ),
+          ).map((row) => row.key)
+        : [],
+    [tree],
+  );
+
+  // Only stats with a number can be weighed.
+  const weighable = useMemo(
+    () => statKeys.filter((key) => key.includes("#") && !/to any Attribute/.test(key)),
+    [statKeys],
+  );
+
+  const fill = (objective: Objective, budget: { main: number; ascendancy: number }) => {
+    if (!tree || !setup) return;
+    const started = performance.now();
+    const run = optimize({
+      nodes: tree.nodes,
+      roots: setup.roots,
+      classIndex: setup.classIndex,
+      ascendancy: setup.ascendancy,
+      objective,
+      budget,
+      pinned: [...kept],
+    });
+    const token = ++runToken.current;
+    searchRef.current = run;
+    setSearch(run);
+    run.result.then(
+      (result) => {
+        // A newer run, a change of class or leaving the page makes this answer stale.
+        if (token !== runToken.current) return;
+        searchRef.current = null;
+        setSearch(null);
+        if (!result) return setNotice("The search was cancelled.");
+        // The latest plan, not the one from when Fill was clicked: edits made meanwhile are kept in undo.
+        planRef.current.replace(result.allocated);
+        setLast({
+          main: result.main,
+          ascendancy: result.ascendancy,
+          score: result.score,
+          ms: Math.round(performance.now() - started),
+        });
+        setNotice("Filled the tree.");
+      },
+      () => {
+        if (token !== runToken.current) return;
+        searchRef.current = null;
+        setSearch(null);
+        setNotice("The search failed. Try fewer points, or reload the page.");
+      },
+    );
+  };
 
   /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
   const toggle = (id: number) => {
@@ -232,6 +328,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         removed={plan.removed}
         previewAdd={previewAdd}
         previewCut={previewCut}
+        pinned={kept}
         onSelect={(id) => {
           setSelectedId(id);
           if (id !== null) toggle(id);
@@ -292,6 +389,7 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
             disabled={!plan.canUndo}
             onClick={() => {
               plan.undo();
+              setLast(null);
               setNotice("Undid the last change.");
             }}
           >
@@ -338,6 +436,16 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
         )}
       </p>
 
+      <OptimizePanel
+        keys={weighable}
+        hasAscendancy={Boolean(setup?.ascendancy)}
+        busy={search !== null}
+        disabled={!setup}
+        last={last}
+        onFill={fill}
+        onCancel={() => search?.cancel()}
+      />
+
       <TreeStats rows={rows} changed={setup && character ? changed : []} preview={preview} />
 
       <section aria-label="Selected node">
@@ -370,6 +478,15 @@ export function PassiveTreeViewer({ loadTree = loadFromData }: { loadTree?: Load
                   refund={refundText(graph, release(graph, allocated, setup, shown.id).removed)}
                   onAllocate={() => toggle(shown.id)}
                   onRemove={() => toggle(shown.id)}
+                  kept={kept.has(shown.id)}
+                  onKeep={() =>
+                    setPinned((was) => {
+                      const next = new Set(was);
+                      if (next.has(shown.id)) next.delete(shown.id);
+                      else next.add(shown.id);
+                      return next;
+                    })
+                  }
                 />
               )}
             </>
@@ -429,14 +546,26 @@ function NodeActions(props: {
   refund: string;
   onAllocate(): void;
   onRemove(): void;
+  kept: boolean;
+  onKeep(): void;
 }) {
   if (props.reason) return <p className="mt-2 text-sm text-muted">{props.reason}</p>;
   if (props.isRoot) return <p className="mt-2 text-sm text-muted">Your tree starts here.</p>;
   if (props.allocated) {
     return (
-      <button type="button" className="btn btn-quiet mt-2" onClick={props.onRemove}>
-        Remove (refunds {props.refund})
-      </button>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className="btn btn-quiet" onClick={props.onRemove}>
+          Remove (refunds {props.refund})
+        </button>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          aria-pressed={props.kept}
+          onClick={props.onKeep}
+        >
+          {props.kept ? "Keeping this node when filling" : "Keep this node when filling"}
+        </button>
+      </div>
     );
   }
   if (props.add === null) {
