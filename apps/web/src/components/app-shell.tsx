@@ -1,4 +1,5 @@
 import { CharacterProvider } from "./character-provider";
+import { ClassBackdrop } from "./class-backdrop";
 import { HelperProvider } from "./helper-provider";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
@@ -14,6 +15,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           Skip to content
         </a>
+        <ClassBackdrop />
         <SiteHeader />
         <main
           id="content"

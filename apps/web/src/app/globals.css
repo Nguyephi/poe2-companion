@@ -166,6 +166,37 @@
     border-top: 1px solid #5e4620;
   }
 
+  /* The open build's class, large and faint, melting into the wall at its edges. */
+  .class-backdrop {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100vh, min(100vw, 150vh));
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    opacity: 0.16;
+    mask-image: radial-gradient(closest-side, #000 45%, transparent);
+    animation: backdrop 900ms ease-out;
+  }
+  /* Beside the column of panels where there is room, or they would hide it; stronger there, since
+     it fades out before it reaches the text. */
+  @media (min-width: 72rem) {
+    .class-backdrop {
+      left: 82%;
+      width: max(110vh, 60vw);
+      opacity: 0.32;
+      mask-image:
+        radial-gradient(closest-side, #000 45%, transparent),
+        linear-gradient(90deg, transparent 40%, #000 62%);
+      mask-composite: intersect;
+    }
+  }
+  @keyframes backdrop {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* Statues stand in the light at the top and sink into the dark at their feet. */
   .statue {
     mask-image: linear-gradient(#000 60%, transparent 98%);

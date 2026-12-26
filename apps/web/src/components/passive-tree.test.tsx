@@ -480,6 +480,15 @@ describe("Passive tree viewer", () => {
     expect(stop()).not.toBeInTheDocument();
   });
 
+  it("tells the other pages which class is open", async () => {
+    show();
+    await search();
+    chooseClass("Witch");
+    expect(localStorage.getItem("poe2-backdrop-active")).toBe("Witch:0");
+    chooseClass("Shadow");
+    expect(localStorage.getItem("poe2-backdrop-active")).toBe("Shadow:0");
+  });
+
   it("closes a tab without losing the build, and opens it again from the drawer", async () => {
     show();
     await search();
