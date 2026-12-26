@@ -187,7 +187,7 @@
       opacity: 0.32;
       mask-image:
         radial-gradient(closest-side, #000 45%, transparent),
-        linear-gradient(90deg, transparent 22%, #000 55%);
+        linear-gradient(90deg, transparent 40%, #000 62%);
       mask-composite: intersect;
     }
   }
