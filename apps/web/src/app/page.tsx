@@ -24,7 +24,7 @@ export default function Home() {
     <div className="relative">
       <Statue
         figure="angel"
-        className="absolute -top-8 right-[clamp(-14rem,calc((50rem-100vw)/2),0rem)] -z-10 h-[28rem] w-auto opacity-80 max-lg:opacity-25"
+        className="absolute -top-8 right-[clamp(-14rem,calc((50rem-100vw)/2),0rem)] -z-10 h-[28rem] w-auto opacity-80 max-xl:opacity-25"
       />
       <h1 className="text-4xl font-semibold sm:text-5xl">
         Hover an item.

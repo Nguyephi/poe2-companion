@@ -24,6 +24,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 - Format: `pnpm format` (check only: `pnpm format:check`)
 - Build: `pnpm build`
 - Passive tree data and pictures: `pnpm data:tree <patch>` (from GGG's official export)
+- Our own art (`apps/web/public/art`): `node art/render-art.mjs [name...]` in `apps/web`; change the script, never the pictures
 
 ## Folder structure
 - `apps/web/src/app`: Next.js app router pages and API routes
