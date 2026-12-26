@@ -17,6 +17,7 @@ import {
   release,
   setupFor,
 } from "@/lib/tree-allocation";
+import { showClass } from "@/lib/backdrop";
 import { portraitSheet, useTreeArt } from "@/lib/tree-art";
 import { layoutTree } from "@/lib/tree-layout";
 import { countByTerm, searchNodes, termsOf, type SearchKind } from "@/lib/tree-search";
@@ -145,6 +146,11 @@ export function TreeWorkspace({
     const angle = Math.atan2(start.y, start.x) + Math.PI / 2;
     return { sheet: portraitSheet(className), name, angle };
   }, [setup, byId, className, ascendancyAt]);
+
+  // The other pages show the same portrait behind them.
+  useEffect(() => {
+    if (className) showClass({ className, picture: ascendancyAt + 1 });
+  }, [className, ascendancyAt]);
 
   const snapshot = (): Snapshot => {
     const kept = sanitize(graph, setup, allocated, new Set(), locked);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeading } from "@/components/page-heading";
 import { Panel } from "@/components/panel";
+import { BackgroundSetting } from "./background-setting";
 import { DesktopHelper } from "./desktop-helper";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -10,9 +11,12 @@ const PLANS = ["Choose your league.", "Show which game data version the numbers 
 export default function SettingsPage() {
   return (
     <>
-      <PageHeading title="Settings">The desktop helper and your account.</PageHeading>
+      <PageHeading title="Settings">
+        The desktop helper, the background and your account.
+      </PageHeading>
       <div className="flex flex-col gap-6">
         <DesktopHelper />
+        <BackgroundSetting />
 
         <section aria-labelledby="account">
           <Panel>
