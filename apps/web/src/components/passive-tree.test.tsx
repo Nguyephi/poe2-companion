@@ -507,6 +507,20 @@ describe("Passive tree viewer", () => {
     fireEvent.pointerEnter(stat(attack));
     fireEvent.keyDown(document.body, { key: "l" });
     expect(locked()).toHaveLength(3);
+    // Also while another stat has the focus, as after a click on it.
+    stat(other).focus();
+    fireEvent.pointerEnter(stat(attack));
+    fireEvent.keyDown(stat(other), { key: "l" });
+    expect(locked()).toEqual([`Unlock ${other}`]);
+    // And with the pointer elsewhere, on the one that has the focus.
+    fireEvent.pointerLeave(stat(attack));
+    fireEvent.keyDown(stat(other), { key: "l" });
+    expect(locked()).toEqual([]);
+    fireEvent.contextMenu(stat(attack));
+    fireEvent.contextMenu(stat(other));
+    fireEvent.click(screen.getByRole("button", { name: `Unlock ${other}` }));
+    expect(screen.getByRole("button", { name: `Unlock ${attack}` })).toHaveFocus();
+    fireEvent.contextMenu(stat(other));
     fireEvent.click(screen.getByRole("button", { name: "Unlock all stats" }));
     expect(locked()).toEqual([]);
   });
@@ -880,6 +894,17 @@ describe("Passive tree viewer", () => {
         expect(path).toBeGreaterThan(0);
         expect(notice()).toHaveTextContent(/Locked Zealot's Oath, allocating \d+ nodes/);
         expect(tip()).toHaveTextContent(/Locked\. Press L or right-click to unlock/);
+
+        // The node under the pointer, also while a stat has the focus.
+        const stat = within(screen.getByRole("group", { name: "Stat totals" })).getAllByRole(
+          "button",
+          { pressed: false },
+        )[0]!;
+        fireEvent.keyDown(stat, { key: "l" });
+        expect(notice()).toHaveTextContent(/^Unlocked Zealot/);
+        expect(stat).toHaveAttribute("aria-pressed", "false");
+        fireEvent.keyDown(stat, { key: "l" });
+        expect(tip()).toHaveTextContent(/Locked\. Press L/);
 
         click();
         expect(used()).toBe(path);

@@ -77,7 +77,7 @@ describe("TreeStats list", () => {
     expect(onPoint).toHaveBeenLastCalledWith("+# to Dexterity");
     fireEvent.click(stat);
     expect(onLock).toHaveBeenCalledWith("+# to Dexterity", true);
-    fireEvent.keyDown(screen.getByRole("button", { name: /Dexterity/ }), { key: "L" });
+    fireEvent.contextMenu(screen.getByRole("button", { name: /Dexterity/ }));
     expect(onLock).toHaveBeenLastCalledWith("+# to Dexterity", false);
   });
 

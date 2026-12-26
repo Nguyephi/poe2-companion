@@ -222,7 +222,7 @@ export function TreeStats(props: {
 }
 
 /**
- * One total. Pointing at it lights up where it comes from. A right-click or L locks that, and so
+ * One total. Pointing at it lights up where it comes from. A right-click locks that (L too, see the workspace), and so
  * does a click, which also moves the map there.
  */
 function StatLine({
@@ -276,6 +276,7 @@ function StatLine({
       <button
         ref={own}
         type="button"
+        data-stat={row.key}
         aria-pressed={colour !== undefined}
         aria-describedby={shown ? tip : undefined}
         className={`w-full cursor-pointer border-l-4 px-2 py-0.5 text-left ${lit ? "border-gold" : "border-transparent"} ${lit || colour ? "bg-gold/10" : ""}`}
@@ -288,12 +289,6 @@ function StatLine({
         onContextMenu={(event) => {
           event.preventDefault();
           onLock?.(row.key, false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key.toLowerCase() !== "l" || event.ctrlKey || event.metaKey || event.altKey)
-            return;
-          event.stopPropagation();
-          if (!event.repeat) onLock?.(row.key, false);
         }}
       >
         {row.text}

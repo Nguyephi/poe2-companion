@@ -425,8 +425,11 @@ export function TreeWorkspace({
         event.preventDefault();
         undo();
       } else if (key === "l" && !event.ctrlKey && !event.metaKey) {
-        // What the pointer is on: a stat in the panel, else a node.
-        if (pointed !== null) lockStat(pointed, false);
+        // What the pointer is on, then what has the focus, then the node selected last.
+        const focused = on instanceof HTMLElement ? on.dataset.stat : undefined;
+        const stat = pointed ?? focused;
+        if (hoveredId !== null) lock(hoveredId);
+        else if (stat !== undefined) lockStat(stat, false);
         else if (previewId !== null) lock(previewId);
       }
     };
@@ -697,11 +700,12 @@ export function TreeWorkspace({
                           aria-label={`Unlock ${textOf.get(key)}`}
                           title={textOf.get(key)}
                           onClick={(event) => {
-                            // The button goes away: the focus moves to the next one, or the map.
-                            const row = event.currentTarget.closest("li");
-                            const next = row?.nextElementSibling ?? row?.previousElementSibling;
-                            const to = locks.length > 1 ? next?.querySelector("button") : null;
-                            (to ?? document.querySelector<HTMLElement>("canvas"))?.focus();
+                            // The button goes away: the focus moves to another one, or the map.
+                            const list = event.currentTarget.closest("ul");
+                            const at = locks.findIndex((l) => l.key === key);
+                            const next = at + 1 < locks.length ? at + 1 : at - 1;
+                            const to = next < 0 ? null : list?.querySelectorAll("button")[next];
+                            (to ?? document.querySelector("canvas"))?.focus();
                             lockStat(key, false);
                           }}
                         >
@@ -717,7 +721,14 @@ export function TreeWorkspace({
                     ))}
                     {locks.length > 1 && (
                       <li>
-                        <button type="button" className={small} onClick={dropStats}>
+                        <button
+                          type="button"
+                          className={small}
+                          onClick={() => {
+                            document.querySelector("canvas")?.focus();
+                            dropStats();
+                          }}
+                        >
                           Unlock all stats
                         </button>
                       </li>
