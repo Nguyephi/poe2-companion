@@ -199,6 +199,30 @@ describe("nodes with conditions", () => {
     expect(release(gated, new Set([0, 1, 2, 3, 5]), plain, 5).removed).toEqual([2, 3, 5]);
   });
 
+  it("removes what a node unlocked when the way to that node is removed", () => {
+    // 0-1-2-3, where 2 needs 5, and 5 hangs from 8.
+    const chain = buildGraph([
+      node(0, [1, 8], { classStart: [0] }),
+      node(1, [0, 2]),
+      node(2, [1, 3], { unlock: { nodes: [5] } }),
+      node(3, [2]),
+      node(8, [0, 5]),
+      node(5, [8]),
+    ]);
+    const all = new Set([0, 1, 2, 3, 5, 8]);
+    expect(sorted(release(chain, all, plain, 8).removed)).toEqual([2, 3, 5, 8]);
+  });
+
+  it("does not join a cut-off branch through a node that is still to be unlocked", () => {
+    expect(pathTo(gated, new Set([0, 1, 2, 3]), plain, 2)).toBeNull();
+    expect(pathTo(gated, new Set([0, 1, 2, 3]), plain, 3)).toBeNull();
+  });
+
+  it("leaves nodes that nothing joined before alone when another is removed", () => {
+    expect(release(graph, set(1, 2, 13), setup, 2).removed).toEqual([2]);
+    expect(release(graph, set(1, 2, 13), setup, 13).removed).toEqual([13]);
+  });
+
   it("does not allocate another ascendancy's hidden nodes, nor masteries, nor pass them", () => {
     expect(notAllocatableBecause(gated, plain, 4)).toMatch(/ascendancy/);
     expect(notAllocatableBecause(gated, plain, 6)).toMatch(/cannot be allocated/);

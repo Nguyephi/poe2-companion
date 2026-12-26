@@ -78,8 +78,9 @@ export function gearLines(equipped: readonly PobEquippedItem[]): GearLines {
   for (const { slot, item } of equipped) {
     const own = SLOTS[slot];
     if (!own || item.unidentified) continue;
-    // A quiver sits in a weapon slot, but what it says is about the character.
-    const local = /quiver/i.test(item.baseType ?? "") ? none : own;
+    // A quiver sits in a weapon slot, but what it says is about the character. A magic one has its
+    // base only within its name.
+    const local = /quiver/i.test(item.baseType ?? item.name ?? "") ? none : own;
     const all = [
       ...item.enchants,
       ...item.runes,

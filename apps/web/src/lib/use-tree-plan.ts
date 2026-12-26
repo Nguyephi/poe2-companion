@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   connectedFromRoots,
   heldByLocks,
+  keepJoined,
   missingUnlocks,
   notAllocatableBecause,
   pathTo,
@@ -78,10 +79,7 @@ export function sanitize(
   const allowed = new Set(
     [...nodes].filter((id) => base.has(id) || notAllocatableBecause(graph, setup, id) === null),
   );
-  for (const id of setup.roots) allowed.add(id);
-  const joined = connectedFromRoots(graph, allowed, setup);
-  const held = heldByLocks(graph, allowed, locked);
-  return new Set([...allowed].filter((id) => joined.has(id) || held.has(id) || base.has(id)));
+  return keepJoined(graph, allowed, setup, locked, base);
 }
 
 /** The saved plan for this key, else the starting nodes. */
@@ -136,7 +134,8 @@ export function savePlan(
       JSON.stringify({
         nodes: [...nodes],
         ...(held.length > 0 ? { locked: held } : {}),
-        ...(base.length > 0 ? { base } : {}),
+        // Kept even when empty: a character can start without nodes and get some later.
+        base,
       }),
     );
   } catch {
@@ -201,8 +200,9 @@ export function useTreePlan(input: Input) {
 
   /** Nodes of ascendancies other than the chosen one: not shown, and not lost. */
   const hidden = [...current.allocated].filter((id) => {
-    const ascendancy = graph.get(id)?.ascendancy;
-    return ascendancy && ascendancy !== setup?.ascendancy;
+    const node = graph.get(id);
+    const ascendancy = node?.ascendancy ?? node?.unlock?.ascendancy;
+    return ascendancy && ascendancy !== setup?.ascendancy && !allocated.has(id);
   });
   const step: Step = { allocated: current.allocated, locked: current.locked };
   const remember = (list: readonly Step[], last: Step) => [...list.slice(-(MAX_UNDO - 1)), last];
@@ -219,7 +219,7 @@ export function useTreePlan(input: Input) {
     if (!setup) return { ok: false, reason: "Choose a class to plan for first." };
     const why = allocated.has(id) ? null : notAllocatableBecause(graph, setup, id);
     if (why) return { ok: false, reason: why };
-    if (!allocated.has(id) && missingUnlocks(graph, allocated, id).length > 0) {
+    if (missingUnlocks(graph, allocated, id).length > 0) {
       return { ok: false, reason: "Other nodes must be allocated before this one." };
     }
     const path = pathTo(graph, allocated, setup, id);

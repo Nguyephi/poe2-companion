@@ -90,8 +90,8 @@ function Tabs({
   );
   const [plans] = useState<Memory>(() => new Map());
   const [withGear, setWithGear] = useState(false);
-  /** A tab waiting for its name before it is made: empty, or holding a copy of a tree. */
-  const [naming, setNaming] = useState<{ copy: Snapshot | null } | null>(null);
+  /** A tab waiting for its name before it is made: empty, or a copy of the tree that is open. */
+  const [naming, setNaming] = useState<{ first: Snapshot; take(): Snapshot } | "new" | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
   /** The planner waiting for a second click before it is deleted. */
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -106,33 +106,46 @@ function Tabs({
     setPlanners(list);
     savePlanners(list);
   };
-  // The bar is redrawn with the tab it opens, so focus is moved once that has happened.
-  const focusTab = useRef(false);
+  // The id of what to focus once the bar has been redrawn.
+  const focusNext = useRef<string | null>(null);
   const open = (id: string) => {
     // Already open: nothing redraws, so focus it now and leave no request waiting.
     if (id === active) return document.getElementById(`tab-${id}`)?.focus();
-    focusTab.current = true;
+    focusNext.current = `tab-${id}`;
+    // A copy is of the tree that was open.
+    setNaming(null);
     setChosen(id);
   };
   useEffect(() => {
-    if (!focusTab.current) return;
-    focusTab.current = false;
-    document.getElementById(`tab-${active}`)?.focus();
-  }, [active, planners]);
+    if (focusNext.current === null) return;
+    document.getElementById(focusNext.current)?.focus();
+    focusNext.current = null;
+  });
   const remove = (id: number) => {
     if (deleting !== id) return setDeleting(id);
     setDeleting(null);
     const list = removePlanner(planners, id);
     forget(id);
     keep(list);
-    open(tabOf(planner && planner.id !== id ? planner : (list[0] as Planner)));
+    open(planner?.id === id ? tabOf(list[0] as Planner) : active);
   };
 
   const create = (name: string) => {
-    const copy = naming?.copy ?? null;
+    const copy = naming === null || naming === "new" ? null : naming.take();
     const list = addPlanner(planners, { ...copy, name });
     const made = list.at(-1) as Planner;
-    if (copy) savePlan(planKeyOf(made.id, copy.className), copy.nodes, copy.locked);
+    if (copy) {
+      const key = planKeyOf(made.id, copy.className);
+      savePlan(key, copy.nodes, copy.locked);
+      // Held here too, in case the browser does not let us save.
+      plans.set(key, {
+        key,
+        allocated: new Set(copy.nodes),
+        locked: new Set(copy.locked),
+        undo: [],
+        base: [],
+      });
+    }
     setNaming(null);
     keep(list);
     open(tabOf(made));
@@ -156,11 +169,15 @@ function Tabs({
     <div data-testid="tree-tabs" className="flex flex-wrap items-end gap-1 border-b border-line">
       {naming && (
         <NameForm
-          key={naming.copy ? "copy" : "new"}
-          copy={naming.copy !== null}
-          suggestion={naming.copy?.name ?? `Planner ${nextId(planners)}`}
+          key={naming === "new" ? "new" : "copy"}
+          copy={naming !== "new"}
+          suggestion={naming === "new" ? `Planner ${nextId(planners)}` : naming.first.name}
+          left={naming === "new" ? 0 : naming.first.left}
           onCreate={create}
-          onCancel={() => setNaming(null)}
+          onCancel={() => {
+            focusNext.current = naming === "new" ? "new-tab" : "save-as-tab";
+            setNaming(null);
+          }}
         />
       )}
       <div
@@ -203,8 +220,10 @@ function Tabs({
                   onKeyDown={(event) => {
                     // The arrow keys move in the text here, not between tabs.
                     event.stopPropagation();
+                    if (event.key !== "Enter" && event.key !== "Escape") return;
+                    focusNext.current = `tab-${id}`;
                     if (event.key === "Enter") rename(own.id, event.currentTarget.value);
-                    if (event.key === "Escape") setRenaming(null);
+                    else setRenaming(null);
                   }}
                 />
               )}
@@ -244,12 +263,13 @@ function Tabs({
         })}
       </div>
       <button
+        id="new-tab"
         type="button"
         className="border border-b-0 border-line px-3 py-1.5 text-gold hover:border-gold"
         aria-label="New planner"
         title="New planner"
         disabled={planners.length >= MAX_PLANNERS}
-        onClick={() => setNaming({ copy: null })}
+        onClick={() => setNaming("new")}
       >
         +
       </button>
@@ -267,7 +287,9 @@ function Tabs({
       plans={plans}
       withGear={withGear}
       onWithGear={setWithGear}
-      onSaveAs={planners.length < MAX_PLANNERS ? (copy) => setNaming({ copy }) : null}
+      onSaveAs={
+        planners.length < MAX_PLANNERS ? (take) => setNaming({ first: take(), take }) : null
+      }
     />
   ) : (
     <div className="flex flex-col gap-4">
@@ -291,6 +313,8 @@ function Tabs({
 function NameForm(props: {
   copy: boolean;
   suggestion: string;
+  /** How many nodes the new tab cannot hold. */
+  left: number;
   onCreate(name: string): void;
   onCancel(): void;
 }) {
@@ -323,6 +347,12 @@ function NameForm(props: {
       <button type="button" className="btn btn-quiet" onClick={props.onCancel}>
         Cancel
       </button>
+      {props.left > 0 && (
+        <p className="text-sm text-muted">
+          Leaves out {props.left} {props.left === 1 ? "node" : "nodes"} that nothing joins to the
+          start.
+        </p>
+      )}
     </form>
   );
 }

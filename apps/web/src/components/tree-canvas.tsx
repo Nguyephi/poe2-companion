@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from "react";
 import { buildIndex } from "@/lib/tree-index";
 import type { TreeArt } from "@/lib/tree-art";
 import { SIZE, paintTree, type PaintNode, type PaintState } from "@/lib/tree-paint";
@@ -65,6 +65,7 @@ const MAP_BUTTON = "h-8 w-8 border border-line bg-surface/90 text-gold hover:bor
 export function TreeCanvas(props: Props) {
   const { nodes, bounds } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
+  const tipId = useId();
   const view = useRef<View>({ x: 0, y: 0, scale: 0.02 });
   const size = useRef<Size>(DEFAULT_SIZE);
   /** The ratio the canvas was sized for: drawing must use the same one. */
@@ -259,6 +260,7 @@ export function TreeCanvas(props: Props) {
         ref={canvas}
         tabIndex={0}
         role="application"
+        aria-describedby={tip && props.tooltip ? tipId : undefined}
         aria-label="Passive tree map. Drag or use the arrow keys to move, scroll or press plus and minus to zoom. Use the search to find a node, then Enter to allocate or remove it and L to lock it."
         className="block h-[var(--map-height)] min-h-[480px] w-full cursor-grab touch-none border border-line bg-[#0c1119] active:cursor-grabbing"
         onContextMenu={(event) => {
@@ -333,6 +335,7 @@ export function TreeCanvas(props: Props) {
       {tip && props.tooltip && (
         <div
           ref={tipBox}
+          id={tipId}
           role="tooltip"
           className="pointer-events-none absolute z-10 w-72 max-w-[80%] border border-gold bg-surface p-3 text-sm shadow-lg"
           style={{

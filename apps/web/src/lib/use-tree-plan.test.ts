@@ -162,7 +162,9 @@ describe("useTreePlan", () => {
     localStorage.setItem("poe2-tree-plan:h", JSON.stringify({ nodes: [0, 9, 8] }));
     const { result } = renderHook(() => useTreePlan({ graph: asc, setup, base: [], planKey: "h" }));
     act(() => result.current.replaceFor("h", [1]));
-    expect(JSON.parse(localStorage.getItem("poe2-tree-plan:h") ?? "")).toEqual({ nodes: [1] });
+    expect(JSON.parse(localStorage.getItem("poe2-tree-plan:h") ?? "")).toMatchObject({
+      nodes: [1],
+    });
   });
 
   it("keeps the plan for the next visit", () => {
@@ -275,7 +277,11 @@ describe("useTreePlan", () => {
       act(() => void result.current.release(1));
       let outcome: ReturnType<typeof result.current.toggleLock> | undefined;
       act(() => void (outcome = result.current.toggleLock(3)));
-      expect(outcome).toMatchObject({ ok: true, locked: false, removed: [3, 2] });
+      expect(outcome).toMatchObject({
+        ok: true,
+        locked: false,
+        removed: expect.arrayContaining([2, 3]),
+      });
       expect(ids(result.current.allocated)).toEqual([0]);
       act(() => result.current.undo());
       expect(ids(result.current.allocated)).toEqual([0, 2, 3]);
@@ -344,5 +350,37 @@ describe("useTreePlan", () => {
     });
     expect(outcome).toMatchObject({ ok: false });
     expect(result.current.allocated.size).toBe(0);
+  });
+
+  it("takes in the nodes of a character that was first seen without any", () => {
+    plan("empty", []).unmount();
+    const { result } = plan("empty", [1, 2]);
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2]);
+    expect(ids(result.current.removed)).toEqual([]);
+  });
+
+  it("does not lose nodes an ascendancy unlocks while another is chosen", () => {
+    // 0 - 1, and 0 - 2 which only A1 (start 10, node 11) unlocks.
+    const oracle = buildGraph([
+      node(0, [1, 2], { classStart: [0] }),
+      node(1, [0]),
+      node(2, [0], { unlock: { nodes: [11], ascendancy: "A1" } }),
+      node(10, [11], { kind: "ascendancy-start", ascendancy: "A1" }),
+      node(11, [10], { ascendancy: "A1" }),
+    ]);
+    const withIt: Setup = { classIndex: 0, ascendancy: "A1", roots: [0, 10] };
+    const none: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+    const base: number[] = [];
+    const { result, rerender } = renderHook(
+      (props: { setup: Setup }) => useTreePlan({ graph: oracle, base, planKey: "o", ...props }),
+      { initialProps: { setup: withIt } },
+    );
+    act(() => void result.current.allocate(11));
+    act(() => void result.current.allocate(2));
+    rerender({ setup: none });
+    expect(ids(result.current.allocated)).toEqual([0]);
+    act(() => void result.current.allocate(1));
+    rerender({ setup: withIt });
+    expect(ids(result.current.allocated)).toEqual([0, 1, 2, 10, 11]);
   });
 });

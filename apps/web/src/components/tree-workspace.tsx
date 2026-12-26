@@ -48,6 +48,8 @@ export interface Snapshot {
   ascendancy: string;
   nodes: number[];
   locked: number[];
+  /** How many nodes a tab cannot hold: a character may have some that nothing joins to its start. */
+  left: number;
 }
 
 const NO_IDS: number[] = [];
@@ -78,8 +80,11 @@ export function TreeWorkspace({
   /** Whether the numbers include the character's gear; one choice for all tabs. */
   withGear: boolean;
   onWithGear(on: boolean): void;
-  /** Asks for a name and makes a tab of this tree; null when there is no room for another. */
-  onSaveAs: ((copy: Snapshot) => void) | null;
+  /**
+   * Asks for a name and makes a tab of this tree, as it is when the name is confirmed. Null when
+   * there is no room for another.
+   */
+  onSaveAs: ((take: () => Snapshot) => void) | null;
 }) {
   const own = tab.kind === "character";
   const tabId = own ? "tab-character" : `tab-planner-${tab.planner.id}`;
@@ -137,11 +142,24 @@ export function TreeWorkspace({
     return { sheet: portraitSheet(className), name, angle };
   }, [setup, byId, className, ascendancyAt]);
 
+  const snapshot = (): Snapshot => {
+    const kept = sanitize(graph, setup, allocated, new Set(), locked);
+    return {
+      name: own ? `${className} ${points.main} points` : `${tab.planner.name ?? className} copy`,
+      className: className ?? "",
+      ascendancy: ascendancyName ?? "",
+      nodes: [...kept],
+      locked: [...locked].filter((node) => kept.has(node)),
+      left: allocated.size - kept.size,
+    };
+  };
+  const takeRef = useRef(snapshot);
   const planRef = useRef(plan);
   const runToken = useRef(0);
   const searchRef = useRef<Search | null>(null);
   useEffect(() => {
     planRef.current = plan;
+    takeRef.current = snapshot;
   });
   // Another class, ascendancy or character means a running search is for a plan that is gone;
   // leaving the page ends it too.
@@ -211,14 +229,26 @@ export function TreeWorkspace({
   const fill = (objective: Objective, budget: { main: number; ascendancy: number }) => {
     if (!setup) return;
     const started = performance.now();
-    // Only what this plan may hold: no masteries, and nothing that is still to be unlocked.
+    // What unlocks a locked node has to stay as well.
+    const pins = new Set(locked);
+    for (const id of pins) {
+      for (const need of graph.get(id)?.unlock?.nodes ?? [])
+        if (allocated.has(need)) pins.add(need);
+    }
+    // Only what the result may hold: no masteries, and only nodes whose unlocking node is sure to
+    // stay, since the search does not know about unlocking.
     const usable = nodes.filter(
       (n) =>
         setup.roots.includes(n.id) ||
         (notAllocatableBecause(graph, setup, n.id) === null &&
-          missingUnlocks(graph, allocated, n.id).length === 0),
+          missingUnlocks(graph, pins, n.id).length === 0),
     );
     const has = new Set(usable.map((n) => n.id));
+    const stuck = [...pins].find((id) => !has.has(id));
+    if (stuck !== undefined) {
+      const name = byId.get(stuck)?.name || "A node";
+      return setNotice(`${name} is locked but cannot be joined to your start. Unlock it to fill.`);
+    }
     const run = optimize({
       nodes: usable.map((n) => ({ ...n, links: n.links.filter((to) => has.has(to)) })),
       roots: setup.roots,
@@ -226,7 +256,7 @@ export function TreeWorkspace({
       ascendancy: setup.ascendancy,
       objective,
       budget,
-      pinned: [...locked],
+      pinned: [...pins],
     });
     const token = ++runToken.current;
     searchRef.current = run;
@@ -238,6 +268,13 @@ export function TreeWorkspace({
         searchRef.current = null;
         setSearch(null);
         if (!result) return setNotice("The search was cancelled.");
+        const filled = new Set(result.allocated);
+        // Including what was locked while it searched.
+        if ([...planRef.current.locked].some((id) => !filled.has(id))) {
+          return setNotice(
+            "Nothing was filled: the result would drop a locked node. Fill again, or allow more points.",
+          );
+        }
         // The latest plan, not the one from when Fill was clicked: edits made meanwhile are kept in undo.
         planRef.current.replace(result.allocated);
         setLast({
@@ -257,11 +294,19 @@ export function TreeWorkspace({
     );
   };
 
+  /** What has to be allocated before this node, in words; null if nothing has. */
+  const needs = (node: number): string | null => {
+    if (!setup || (!allocated.has(node) && notAllocatableBecause(graph, setup, node))) return null;
+    const names = missingUnlocks(graph, allocated, node).map((need) => byId.get(need)?.name);
+    return names.length > 0 && names.every(Boolean)
+      ? `First allocate ${names.join(" and ")}.`
+      : null;
+  };
   /** Clicking a node allocates the path to it, or removes it and what it cuts off. */
   const toggle = (node: number) => {
     if (!allocated.has(node) || detached.has(node)) {
       const result = plan.allocate(node);
-      if (!result.ok) return setNotice(result.reason);
+      if (!result.ok) return setNotice(needs(node) ?? result.reason);
       return setNotice(
         allocated.has(node)
           ? `Joined the locked branch again (${count(result.added.length, "point")}).`
@@ -279,7 +324,7 @@ export function TreeWorkspace({
   };
   const lock = (node: number) => {
     const result = plan.toggleLock(node);
-    if (!result.ok) return setNotice(result.reason);
+    if (!result.ok) return setNotice(needs(node) ?? result.reason);
     const name = byId.get(node)?.name || "the node";
     if (result.locked) {
       return setNotice(
@@ -369,6 +414,7 @@ export function TreeWorkspace({
     if (setup.roots.includes(node)) return "Your tree starts here.";
     if (detached.has(node)) {
       return (
+        needs(node) ??
         overLimit ??
         (click.add.length > 0
           ? `Cut off from your start. Click to join it (${count(click.add.length, "point")}).`
@@ -380,14 +426,7 @@ export function TreeWorkspace({
       return `Click to remove (refunds ${refundText(graph, click.cut)}). L locks it.`;
     }
     const way = plan.wayTo(node);
-    if (!way.ok) {
-      const needs = missingUnlocks(graph, allocated, node).map((need) => byId.get(need)?.name);
-      return needs.length > 0 &&
-        needs.every(Boolean) &&
-        notAllocatableBecause(graph, setup, node) === null
-        ? `First allocate ${needs.join(" and ")}.`
-        : way.reason;
-    }
+    if (!way.ok) return needs(node) ?? way.reason;
     return `Click to allocate (${count(way.added.length, "point")}). L allocates and locks it.`;
   };
   const tooltip = hovered && (
@@ -504,7 +543,7 @@ export function TreeWorkspace({
               : `${found.length} ${found.length === 1 ? "match" : "matches"}${terms.length > 1 ? ` (${terms.map((t) => `${t.term} ${t.count}`).join(", ")})` : ""}. Enter goes to the next.`}
           {current && (
             <span className="sr-only">
-              {` ${at + 1} of ${found.length}: ${current.name}, ${KIND_LABEL[current.kind]}. ${current.stats.join(". ")}`}
+              {` ${at + 1} of ${found.length}: ${current.name}, ${KIND_LABEL[current.kind]}. ${current.stats.join(". ")}. ${previewId === current.id ? hint(current.id) : ""}`}
             </span>
           )}
         </p>
@@ -575,23 +614,14 @@ export function TreeWorkspace({
                     </button>
                   )}
                   <button
+                    id="save-as-tab"
                     type="button"
                     className={small}
                     disabled={!setup || !onSaveAs}
                     title={
                       onSaveAs ? undefined : "Delete a tab first: there is no room for another"
                     }
-                    onClick={() =>
-                      onSaveAs?.({
-                        name: own
-                          ? `${className} ${points.main} points`
-                          : `${tab.planner.name ?? className} copy`,
-                        className: className ?? "",
-                        ascendancy: ascendancyName ?? "",
-                        nodes: [...allocated],
-                        locked: [...locked],
-                      })
-                    }
+                    onClick={() => onSaveAs?.(() => takeRef.current())}
                   >
                     Save as a new tab
                   </button>

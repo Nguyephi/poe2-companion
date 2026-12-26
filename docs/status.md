@@ -17,7 +17,7 @@ Last updated: 2026-12-26. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Stats: "Tree only" or "With my gear", one choice for all tabs.
 - Fixed with it: some nodes give another class different stats (18 of the sample Shadow's 34 did), and the page showed the wrong ones; nodes only one ascendancy unlocks (197 for the Oracle) were shown to everyone; paths could cut through mastery icons.
 - After approval: solved builds, see `docs/solved-builds.md`. `/builds` waits until then.
-- Known limits: green/red follow the sign, not whether it is good; weapon sets, jewels and attribute choices are not modelled; gear lines that change only the item itself, bonded lines, flasks and charms are left out of the totals; switching tabs resets search and map position; two browser windows can overwrite each other's planner list; no pinch zoom on touch; Abyssal Lich has no nodes in the data.
+- Known limits: the try-out on My character is kept per class, so importing another character of the same class shows the same changes on it; Fill uses the nodes an Oracle's Unseen Path unlocks only when that node is locked; green/red follow the sign, not whether it is good; weapon sets, jewels and attribute choices are not modelled; gear lines that change only the item itself, bonded lines, flasks and charms are left out of the totals; switching tabs resets search and map position; two browser windows can overwrite each other's planner list; no pinch zoom on touch; Abyssal Lich has no nodes in the data.
 - The data is patch 1.0.0.5.3. RePoE has moved on to 1.0.1.2.2 (seen 2026-12-26), so `data:update` can no longer rebuild 1.0.0.5.3; `data:tree` can.
 
 ## Where we are

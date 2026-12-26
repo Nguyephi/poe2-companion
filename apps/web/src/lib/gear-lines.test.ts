@@ -41,6 +41,12 @@ describe("gearLines", () => {
     expect(gearLines([{ slot: "Weapon 2", item }]).lines.join()).toMatch(/Attack Speed/);
   });
 
+  it("knows a magic quiver, whose base is only within its name", () => {
+    const [entry] = equipped.filter((e) => e.slot === "Weapon 2");
+    const item = { ...entry!.item, baseType: null, name: "Sharp Broadhead Quiver of Skill" };
+    expect(gearLines([{ slot: "Weapon 2", item }]).lines.join()).toMatch(/Attack Speed/);
+  });
+
   it("counts neither flasks and charms nor bonded lines nor hidden modifiers", () => {
     expect(only("Flask 1").lines).toEqual([]);
     expect(only("Charm 1").lines).toEqual([]);

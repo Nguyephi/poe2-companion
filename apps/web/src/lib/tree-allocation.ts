@@ -119,13 +119,11 @@ export function pathTo(
       done.add(id);
       for (const to of graph.get(id)?.links ?? []) {
         if (from.has(to)) continue;
+        if (!isOpen(graph, allocated, to)) continue;
         if (allocated.has(to)) {
           from.set(to, id);
           now.push(to);
-        } else if (
-          notAllocatableBecause(graph, setup, to) === null &&
-          isOpen(graph, allocated, to)
-        ) {
+        } else if (notAllocatableBecause(graph, setup, to) === null) {
           next.push([to, id]);
         }
       }
@@ -181,8 +179,32 @@ export const heldByLocks = (
   );
 
 /**
+ * What stays of `allocated`: what is joined to a root, the branches of locked nodes, and `loose`
+ * nodes. Dropping one node can close another it had unlocked, so this repeats until nothing changes.
+ */
+export function keepJoined(
+  graph: Graph,
+  allocated: ReadonlySet<number>,
+  setup: Setup,
+  locked: ReadonlySet<number>,
+  loose: ReadonlySet<number>,
+): Set<number> {
+  let within = new Set([...allocated, ...setup.roots]);
+  for (;;) {
+    const joined = connectedFromRoots(graph, within, setup);
+    const held = heldByLocks(graph, within, locked);
+    const next = new Set(
+      [...within].filter((id) => joined.has(id) || held.has(id) || loose.has(id)),
+    );
+    if (next.size === within.size) return next;
+    within = next;
+  }
+}
+
+/**
  * Removes a node and whatever that cuts off, except the branches of locked nodes: those stay, to be
- * joined another way. A root, a locked node, or a node not allocated, changes nothing.
+ * joined another way. So do nodes that nothing joined before (some characters may allocate those).
+ * A root, a locked node, or a node not allocated, changes nothing.
  */
 export function release(
   graph: Graph,
@@ -196,8 +218,10 @@ export function release(
   }
   const rest = new Set(allocated);
   rest.delete(target);
-  const kept = connectedFromRoots(graph, rest, setup);
-  for (const id of heldByLocks(graph, rest, locked)) kept.add(id);
+  const joined = connectedFromRoots(graph, allocated, setup);
+  const held = heldByLocks(graph, allocated, locked);
+  const loose = new Set([...rest].filter((id) => !joined.has(id) && !held.has(id)));
+  const kept = keepJoined(graph, rest, setup, locked, loose);
   return { allocated: kept, removed: [...allocated].filter((id) => !kept.has(id)) };
 }
 

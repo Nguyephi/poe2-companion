@@ -208,6 +208,77 @@ describe("Passive tree viewer", () => {
     expect(pointsUsed()).toBe(points);
   });
 
+  it("saves the tree as it is when the name is confirmed", async () => {
+    show();
+    await search();
+    chooseClass("Shadow");
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new tab" }));
+    await goTo("zealot's oath");
+    clickMap();
+    const points = pointsUsed();
+    expect(points).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Save tab" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(pointsUsed()).toBe(points);
+  });
+
+  it("drops the save form when another tab is opened, since it is a copy of this one", async () => {
+    storeSampleCharacter();
+    show();
+    await search();
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new tab" }));
+    openTab("Planner 1");
+    expect(screen.queryByLabelText("Save this tree as")).not.toBeInTheDocument();
+  });
+
+  it("saves a copy for this visit even when the browser refuses to store it", async () => {
+    storeSampleCharacter();
+    show();
+    await search();
+    const points = pointsUsed();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new tab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save tab" }));
+    expect(pointsUsed()).toBe(points);
+  });
+
+  it("stays on the character when a planner is deleted from there", async () => {
+    storeSampleCharacter();
+    show();
+    await search();
+    newTab();
+    openTab("My character");
+    fireEvent.click(screen.getByRole("button", { name: "Delete Planner 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 2" }));
+    expect(screen.getByRole("tab", { name: "My character" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("gives focus back after renaming a tab or cancelling a new one", async () => {
+    show();
+    await search();
+    const tab = () => screen.getByRole("tab", { name: "Planner 1" });
+    for (const key of ["Escape", "Enter"]) {
+      fireEvent.keyDown(tab(), { key: "F2" });
+      fireEvent.keyDown(screen.getByLabelText(/^New name for/), { key });
+      expect(tab()).toHaveFocus();
+    }
+    const plus = screen.getByRole("button", { name: "New planner" });
+    fireEvent.click(plus);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(plus).toHaveFocus();
+  });
+
+  it("ties the hover box to the map, for screen readers", async () => {
+    show();
+    await goTo("zealot's oath");
+    expect(theMap()).toHaveAccessibleDescription(/Zealot's Oath.*Choose a class/);
+  });
+
   it("makes no tab when the name is cancelled, and none without a name", async () => {
     show();
     await search();
@@ -866,6 +937,71 @@ describe("Passive tree viewer", () => {
         );
         expect(screen.getByTestId("plan-summary")).toHaveTextContent(/^0 of 123/);
         expect(screen.queryByText(/^Filled:/)).not.toBeInTheDocument();
+      });
+
+      it("keeps the plan when the result would drop a node locked while it searched", async () => {
+        let answer: (value: {
+          allocated: number[];
+          score: number;
+          main: number;
+          ascendancy: number;
+        }) => void = () => {};
+        const slow: Optimize = () => ({
+          result: new Promise((resolve) => {
+            answer = resolve;
+          }),
+          cancel: () => {},
+        });
+        show(undefined, slow);
+        await search();
+        openFill();
+        chooseClass("Shadow");
+        fireEvent.click(fill());
+        await goTo("zealot's oath");
+        press("l");
+        const points = pointsUsed();
+        await act(async () => answer({ allocated: [], score: 1, main: 0, ascendancy: 0 }));
+        expect(pointsUsed()).toBe(points);
+        expect(screen.getByTestId("plan-notice")).toHaveTextContent(/would drop a locked node/);
+      });
+
+      describe("as an Oracle, whose Unseen Path unlocks nodes of the main tree", () => {
+        const UNSEEN = 5571;
+        const gated = passiveTree.nodes.filter((n) => n.unlock?.nodes.includes(UNSEEN));
+        const start = async (nodes: number[], locked: number[]) => {
+          const { optimize, asked } = fake([]);
+          localStorage.setItem(
+            "poe2-tree-planners",
+            JSON.stringify([{ id: 1, className: "Druid", ascendancy: "Oracle" }]),
+          );
+          localStorage.setItem(
+            "poe2-tree-plan:planner:1:Druid",
+            JSON.stringify({ nodes, locked, base: [] }),
+          );
+          show(undefined, optimize);
+          await search();
+          openFill();
+          fireEvent.click(fill());
+          return asked;
+        };
+        const offered = (asked: Parameters<Optimize>[0][]) =>
+          asked[0]?.nodes.filter((n) => gated.some((g) => g.id === n.id)).length;
+        const oracle = passiveTree.nodes
+          .filter((n) => n.ascendancy === "Druid1" && n.kind !== "mastery")
+          .map((n) => n.id);
+
+        it("offers those only when the Unseen Path is locked, so sure to stay", async () => {
+          expect(offered(await start(oracle, []))).toBe(0);
+        });
+        it("offers them when it is locked", async () => {
+          expect(offered(await start(oracle, [UNSEEN]))).toBeGreaterThan(100);
+        });
+        it("does not fill while a locked node waits for the Unseen Path", async () => {
+          const id = gated.find((n) => n.name)?.id as number;
+          const asked = await start([id], [id]);
+          expect(asked).toHaveLength(0);
+          expect(screen.getByTestId("plan-notice")).toHaveTextContent(/Unlock it to fill/);
+        });
       });
 
       it("asks to keep the locked nodes, and only for nodes a plan may hold", async () => {
