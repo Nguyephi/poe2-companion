@@ -435,7 +435,11 @@ describe("Passive tree viewer", () => {
     storeSampleCharacter();
     show();
     await search();
-    fireEvent.click(screen.getByRole("button", { name: "Plan another class" }));
+    const another = () => screen.getByRole("button", { name: "Plan another class" });
+    fireEvent.click(another());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(another()).toHaveFocus();
+    fireEvent.click(another());
     fireEvent.click(screen.getByRole("button", { name: "Create tab" }));
     chooseClass("Witch");
     expect(screen.getByLabelText("Ascendancy")).toBeEnabled();

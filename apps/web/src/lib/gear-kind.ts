@@ -38,14 +38,16 @@ const BY_SLOT: [RegExp, GearKind][] = [
 const BY_WORD: [RegExp, GearKind][] = [
   [/crossbow/i, "crossbow"],
   [/quiver/i, "quiver"],
-  [/\bbows?\b/i, "bow"],
+  [/bow/i, "bow"],
   [/shield|buckler|targe/i, "shield"],
   [/foci|focus/i, "focus"],
   [/wand/i, "wand"],
   [/sta(ff|ves)/i, "staff"],
-  [/mace|sceptre|hammer|maul|flail/i, "mace"],
-  [/\baxes?\b/i, "axe"],
+  [/mace|sceptre|hammer|maul|flail|club/i, "mace"],
+  [/axe|hatchet/i, "axe"],
   [/spear/i, "spear"],
+  // Carved and worn like a charm, so it shares that drawing.
+  [/talisman/i, "charm"],
 ];
 
 /** From the slot, and for weapons and flasks from the item's class and base type. */

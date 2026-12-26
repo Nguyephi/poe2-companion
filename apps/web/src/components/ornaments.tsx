@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 /*
  * Carved-stone ornaments in the spirit of the game's panels, all drawn by us. They are decoration
  * only: hidden from screen readers and never in the way of the pointer.
@@ -5,6 +7,8 @@
 
 /** A hooded stone figure with a sun behind its head, its hands on a sword. */
 export function Watcher({ className = "" }: { className?: string }) {
+  // Several stand on one page, and each needs its own names.
+  const id = useId();
   return (
     <svg
       aria-hidden
@@ -14,26 +18,26 @@ export function Watcher({ className = "" }: { className?: string }) {
       strokeLinejoin="round"
     >
       <defs>
-        <linearGradient id="watcher-stone" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`${id}-stone`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#8d8b86" />
           <stop offset="0.45" stopColor="#5b5a58" />
           <stop offset="1" stopColor="#232326" />
         </linearGradient>
-        <radialGradient id="watcher-sun">
+        <radialGradient id={`${id}-sun`}>
           <stop offset="0" stopColor="#f3d27a" stopOpacity="0.85" />
           <stop offset="0.7" stopColor="#b98a34" stopOpacity="0.55" />
           <stop offset="1" stopColor="#6e4d18" stopOpacity="0.15" />
         </radialGradient>
-        <linearGradient id="watcher-fade" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${id}-fade`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0.6" stopColor="#fff" />
           <stop offset="1" stopColor="#000" />
         </linearGradient>
-        <mask id="watcher-mask">
-          <rect width="200" height="330" fill="url(#watcher-fade)" />
+        <mask id={`${id}-mask`}>
+          <rect width="200" height="330" fill={`url(#${id}-fade)`} />
         </mask>
       </defs>
-      <g mask="url(#watcher-mask)">
-        <circle cx="100" cy="70" r="46" fill="url(#watcher-sun)" />
+      <g mask={`url(#${id}-mask)`}>
+        <circle cx="100" cy="70" r="46" fill={`url(#${id}-sun)`} />
         <circle cx="100" cy="70" r="52" fill="none" stroke="#cba75e" strokeOpacity="0.6" />
         {Array.from({ length: 16 }, (_, at) => (
           <path
@@ -49,7 +53,7 @@ export function Watcher({ className = "" }: { className?: string }) {
         {/* The cloak, then the shoulders and the hood over it. */}
         <path
           d="M100 34c-20 4-29 22-29 44 0 12-3 18-14 24-20 10-30 26-32 52l-12 176h174l-12-176c-2-26-12-42-32-52-11-6-14-12-14-24 0-22-9-40-29-44z"
-          fill="url(#watcher-stone)"
+          fill={`url(#${id}-stone)`}
           stroke="#111"
         />
         <path
@@ -72,7 +76,7 @@ export function Watcher({ className = "" }: { className?: string }) {
         {/* Sleeves meeting over the sword. */}
         <path
           d="M46 142c4 34 22 56 48 62l12 0c26-6 44-28 48-62l12 40c-6 26-28 44-58 48h-16c-30-4-52-22-58-48z"
-          fill="url(#watcher-stone)"
+          fill={`url(#${id}-stone)`}
           stroke="#111"
         />
         <path d="M94 214h12l-2 116h-8z" fill="#9a978f" stroke="#111" />

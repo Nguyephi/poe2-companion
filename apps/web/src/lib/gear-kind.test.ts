@@ -25,6 +25,7 @@ describe("gearKind", () => {
     ["Sceptres", "mace"],
     ["Two Hand Maces", "mace"],
     ["Spears", "spear"],
+    ["Talismans", "charm"],
     ["Daggers", "blade"],
   ])("draws %s as a %s", (itemClass, kind) => {
     expect(gearKind("Weapon 1", item(itemClass))).toBe(kind);
@@ -32,6 +33,8 @@ describe("gearKind", () => {
 
   it("reads the base type while the class is not known, and falls back to a blade", () => {
     expect(gearKind("Weapon 1", item(null, "Crude Bow"))).toBe("bow");
+    expect(gearKind("Weapon 1", item(null, "Recurve Shortbow"))).toBe("bow");
+    expect(gearKind("Weapon 1", item(null, "Heavy Greataxe"))).toBe("axe");
     expect(gearKind("Weapon 1", item(null, "Glass Shank"))).toBe("blade");
   });
 
