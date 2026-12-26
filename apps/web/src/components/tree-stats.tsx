@@ -240,21 +240,28 @@ function StatLine({
     onPoint?.(null);
   };
   const shown = at !== null && gear !== undefined;
-  // The box is fixed to the screen, so it goes when the page moves under it, or on Escape.
+  const own = useRef<HTMLButtonElement>(null);
+  // The box is fixed to the screen: when the page moves under it, it goes along with a stat that
+  // has the focus, and closes for one that was only pointed at.
   useEffect(() => {
     if (!shown) return;
     const hide = () => setAt(null);
+    const move = () =>
+      own.current && document.activeElement === own.current
+        ? setAt(own.current.getBoundingClientRect())
+        : hide();
     const key = (event: KeyboardEvent) => event.key === "Escape" && hide();
-    window.addEventListener("scroll", hide, true);
+    window.addEventListener("scroll", move, true);
     document.addEventListener("keydown", key);
     return () => {
-      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("scroll", move, true);
       document.removeEventListener("keydown", key);
     };
   }, [shown]);
   return (
     <li>
       <button
+        ref={own}
         type="button"
         aria-pressed={picked}
         aria-describedby={shown ? tip : undefined}
@@ -286,6 +293,8 @@ function GearBox({
 }) {
   // Left of the stats panel; where there is no room, along the foot of the screen.
   const beside = at.left > 320;
+  // All an item says fits for a few items; for more, only what counts.
+  const brief = !beside || gear.length > 4;
   const box = useRef<HTMLDivElement>(null);
   // Level with the stat, and as high up as it takes to stay on the screen.
   useLayoutEffect(() => {
@@ -312,12 +321,14 @@ function GearBox({
           </p>
           <p className="mb-1 text-xs text-muted">{slot}</p>
           <ul>
-            {itemLines(item, stat).map(({ text, gives }, index) => (
-              <li key={index} className={gives ? "font-semibold text-gold" : "text-muted"}>
-                {gives && <span className="sr-only">Counts: </span>}
-                {text}
-              </li>
-            ))}
+            {itemLines(item, stat)
+              .filter((line) => !brief || line.gives)
+              .map(({ text, gives }, index) => (
+                <li key={index} className={gives ? "font-semibold text-gold" : "text-muted"}>
+                  {gives && <span className="sr-only">Counts: </span>}
+                  {text}
+                </li>
+              ))}
           </ul>
         </div>
       ))}

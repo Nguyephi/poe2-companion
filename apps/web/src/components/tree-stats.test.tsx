@@ -90,6 +90,8 @@ describe("TreeStats list", () => {
       />,
     );
     const stat = screen.getByRole("button", { name: "+39 to maximum Life" });
+    window.innerWidth = 1400;
+    stat.getBoundingClientRect = () => new DOMRect(1000, 300, 280, 24);
     fireEvent.pointerEnter(stat);
     const box = screen.getByRole("tooltip");
     expect(box).toHaveTextContent("Boots");

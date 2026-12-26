@@ -205,14 +205,18 @@ export function TreeWorkspace({
     () => (withGear && character ? gearByStat(character.build.equipped) : undefined),
     [withGear, character],
   );
-  const statKey = stat.hovered ?? stat.picked;
+  // Only while the panel still has it: a change to the plan can take a stat away.
+  const has = (key: string | null) => key !== null && rows.some((row) => row.key === key);
+  const picked = has(stat.picked) ? rows.find((row) => row.key === stat.picked) : undefined;
+  const statKey = has(stat.hovered) ? stat.hovered : (picked?.key ?? null);
+  const dropStat = () => setStat({ hovered: null, picked: null });
   const lit = useMemo(() => {
     if (statKey === null) return null;
     const all = statNodes.get(statKey) ?? NO_IDS;
     return { all: new Set(all), giving: new Set(all.filter((id) => allocated.has(id))) };
   }, [statKey, statNodes, allocated]);
   const pickStat = (key: string) => {
-    if (stat.picked === key) return setStat({ hovered: null, picked: null });
+    if (picked?.key === key) return dropStat();
     setStat({ hovered: null, picked: key });
     const all = statNodes.get(key) ?? NO_IDS;
     const giving = all.filter((id) => allocated.has(id));
@@ -220,7 +224,7 @@ export function TreeWorkspace({
     const pieces = (statGear?.get(key) ?? []).map((entry) => entry.slot);
     const from = [...(giving.length > 0 ? [count(giving.length, "node")] : []), ...pieces];
     setNotice(
-      `From ${from.join(", ")}. ${count(all.length - giving.length, "other node")} on the tree also ${all.length - giving.length === 1 ? "has" : "have"} it. Click the stat again to stop.`,
+      `From ${from.join(", ")}. ${count(all.length - giving.length, "other node")} on the tree also ${all.length - giving.length === 1 ? "has" : "have"} it.`,
     );
   };
 
@@ -584,6 +588,8 @@ export function TreeWorkspace({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            // The map shows one thing at a time: what is searched for now.
+            dropStat();
             setAt(-1);
           }}
           onKeyDown={(event) => {
@@ -650,6 +656,15 @@ export function TreeWorkspace({
                     Click it to join it the shortest way, or draw another way to it.
                   </p>
                 )}
+                {picked && (
+                  <button
+                    type="button"
+                    className={`${small} pointer-events-auto text-left`}
+                    onClick={dropStat}
+                  >
+                    Stop showing “{picked.text}”
+                  </button>
+                )}
                 <p
                   data-testid="plan-notice"
                   role="status"
@@ -702,7 +717,7 @@ export function TreeWorkspace({
             changed={changed}
             preview={overLimit ? null : preview}
             lit={statKey}
-            picked={stat.picked}
+            picked={picked?.key ?? null}
             sources={statGear}
             onPoint={(key) => setStat((was) => ({ ...was, hovered: key }))}
             onPick={pickStat}

@@ -245,6 +245,12 @@ export function TreeCanvas(props: Props) {
       size.current,
     );
     paint.current();
+    // The box of a node that was picked before belongs to another place.
+    const frame = requestAnimationFrame(() => {
+      setTip(null);
+      latest.current.onHover(null);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [framing, byId]);
 
   const press = useRef<{ id: number; from: Point; last: Point; moved: boolean } | null>(null);

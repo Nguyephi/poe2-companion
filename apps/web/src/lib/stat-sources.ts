@@ -46,4 +46,4 @@ export function itemLines(item: ParsedItem, key: string): { text: string; gives:
 /** A stat that counts only at times, or has no number to add up: read less often than the rest. */
 export const isSituational = (row: { key: string; values: readonly number[] }) =>
   row.values.length === 0 ||
-  /\b(if|when|while|per|for each|during|against|recently|after|every)\b/i.test(row.key);
+  /\b(if|when|while|per(?! second)|for each|during|against|recently|after|every)\b/i.test(row.key);

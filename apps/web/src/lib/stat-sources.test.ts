@@ -38,6 +38,12 @@ describe("stat sources", () => {
     const [plain] = tally(["10% increased Armour"]);
     const [timed] = tally(["10% increased Damage if you've killed recently"]);
     const [words] = tally(["Grants Skill: Into The Shadows"]);
-    expect([plain!, timed!, words!].map(isSituational)).toEqual([false, true, true]);
+    const [always] = tally(["Regenerate 0.5% of maximum Life per second"]);
+    expect([plain!, timed!, words!, always!].map(isSituational)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
 });
