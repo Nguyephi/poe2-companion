@@ -1,6 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { compareTallies, tally } from "@poe2/engine";
+import { readPobBuild } from "@poe2/items";
+import { gearByStat } from "@/lib/stat-sources";
+import { SAMPLE_XML } from "@/test/pob";
 import { TreeStats } from "./tree-stats";
 
 const rows = tally(["10% increased Armour", "+8 to Dexterity"]);
@@ -25,5 +28,74 @@ describe("TreeStats preview", () => {
   it("marks a stat that is new as an increase", () => {
     show();
     expect(item(/Attack Speed/).querySelector(".text-better")).toBeInTheDocument();
+  });
+});
+
+describe("TreeStats list", () => {
+  const list = tally([
+    "5% increased Attack Speed",
+    "40% increased Attack Damage",
+    "10% increased Damage if you've killed recently",
+    "+8 to Dexterity",
+  ]);
+  const totals = () => screen.getByRole("group", { name: "Stat totals" });
+  const lines = () =>
+    within(totals())
+      .queryAllByRole("listitem")
+      .map((li) => li.textContent);
+
+  it("puts the biggest first and tucks the situational ones away", () => {
+    render(<TreeStats rows={list} changed={[]} preview={null} />);
+    expect(lines()).toEqual([
+      "40% increased Attack Damage",
+      "5% increased Attack Speed",
+      "+8 to Dexterity",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "1 situational in Offence" }));
+    expect(lines()).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "Offence" }));
+    expect(lines()).toEqual(["+8 to Dexterity"]);
+  });
+
+  it("shows tucked and folded lines that the filter finds", () => {
+    render(<TreeStats rows={list} changed={[]} preview={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Offence" }));
+    fireEvent.change(screen.getByLabelText("Filter stats"), { target: { value: "recently" } });
+    expect(lines()).toEqual(["10% increased Damage if you've killed recently"]);
+  });
+
+  it("tells which stat is pointed at, by pointer and keyboard, and which is picked", () => {
+    const onPoint = vi.fn();
+    const onPick = vi.fn();
+    render(<TreeStats rows={list} changed={[]} preview={null} onPoint={onPoint} onPick={onPick} />);
+    const stat = screen.getByRole("button", { name: "+8 to Dexterity" });
+    fireEvent.pointerEnter(stat);
+    expect(onPoint).toHaveBeenLastCalledWith("+# to Dexterity");
+    fireEvent.pointerLeave(stat);
+    expect(onPoint).toHaveBeenLastCalledWith(null);
+    fireEvent.focus(stat);
+    expect(onPoint).toHaveBeenLastCalledWith("+# to Dexterity");
+    fireEvent.click(stat);
+    expect(onPick).toHaveBeenCalledWith("+# to Dexterity");
+  });
+
+  it("shows the gear a stat comes from, with all it says", () => {
+    const sources = gearByStat(readPobBuild(SAMPLE_XML).equipped);
+    render(
+      <TreeStats
+        rows={tally(["+39 to maximum Life"])}
+        changed={[]}
+        preview={null}
+        sources={sources}
+      />,
+    );
+    const stat = screen.getByRole("button", { name: "+39 to maximum Life" });
+    fireEvent.pointerEnter(stat);
+    const box = screen.getByRole("tooltip");
+    expect(box).toHaveTextContent("Boots");
+    expect(box).toHaveTextContent("+12% to Lightning Resistance");
+    expect(within(box).getByText("+39 to maximum Life")).toHaveClass("text-gold");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

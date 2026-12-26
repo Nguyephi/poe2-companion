@@ -32,6 +32,8 @@ export interface PaintState {
   allocated: ReadonlySet<number>;
   /** The ids a search matched; null when nothing is being searched. */
   matches: ReadonlySet<number> | null;
+  /** Of the matches, the allocated nodes a stat comes from: these stand out from the others. */
+  giving?: ReadonlySet<number>;
   selectedId: number | null;
   hoveredId: number | null;
   /** Nodes the plan added to the character's tree. */
@@ -61,6 +63,7 @@ const NEAR = "#a0643a";
 const LIT = "#f3e6c4";
 const TEXT = "#ece8df";
 const MATCH = "#6fcf7f";
+const GIVES = "#ffd76a";
 const CUT = "#ee6a5f";
 
 /** Radius in world units, and the least it is drawn at, in pixels. */
@@ -108,7 +111,7 @@ function frameOf(n: PaintNode, allocated: boolean, reachable: boolean): string {
 /** Draws the whole tree for the current view. No state: the same input draws the same picture. */
 export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   const { nodes, byId, view, size, dpr, allocated, matches, selectedId, hoveredId } = state;
-  const { added, removed, previewAdd, previewCut } = state;
+  const { added, removed, previewAdd, previewCut, giving } = state;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
 
@@ -225,7 +228,8 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   for (const [layer, fill, alpha] of [
     [plain, NODE, searching ? 0.3 : 1],
     [mine, GOLD, searching ? 0.5 : 1],
-    [found, TEXT, 1],
+    [found.filter((n) => giving && !giving.has(n.id)), TEXT, 0.7],
+    [found.filter((n) => !giving || giving.has(n.id)), TEXT, 1],
   ] as const) {
     ctx.globalAlpha = alpha;
     for (const n of layer) {
@@ -281,14 +285,17 @@ export function paintTree(ctx: CanvasRenderingContext2D, state: PaintState) {
   ctx.globalAlpha = 1;
 
   // Two rings around each match, the outer one a glow: seen from afar, and not by colour alone.
-  ctx.strokeStyle = MATCH;
-  for (const [width, alpha, grow] of [
-    [8, 0.3, 7],
-    [2, 1, 5],
+  // For a stat, the nodes that give it get wide golden rings, the rest only a thin one.
+  for (const [width, alpha, grow, main] of [
+    [1.5, 0.6, 4, false],
+    [giving ? 14 : 8, giving ? 0.45 : 0.3, giving ? 9 : 7, true],
+    [giving ? 3 : 2, 1, 5, true],
   ] as const) {
+    ctx.strokeStyle = giving && main ? GIVES : MATCH;
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha;
     for (const n of found) {
+      if (main !== (!giving || giving.has(n.id))) continue;
       ctx.beginPath();
       ctx.arc(sx(n), sy(n), radius(n) + grow, 0, Math.PI * 2);
       ctx.stroke();
