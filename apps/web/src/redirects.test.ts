@@ -19,4 +19,12 @@ describe("redirects", () => {
       permanent: false,
     });
   });
+
+  it("sends the old Builds page to the tree, where builds are found", async () => {
+    await expect(nextConfig.redirects?.()).resolves.toContainEqual({
+      source: "/builds",
+      destination: "/tree",
+      permanent: false,
+    });
+  });
 });

@@ -2,17 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/test/providers";
 import { FakeSocket, open, socket } from "@/test/fake-helper";
-import BuildsPage from "./builds/page";
 import SettingsPage from "./settings/page";
-
-describe.each([["Builds", BuildsPage]])("%s page", (name, Page) => {
-  it("is marked as coming soon", () => {
-    render(<Page />);
-
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(name);
-    expect(screen.getByText(/coming soon/i)).toBeInTheDocument();
-  });
-});
 
 describe("Settings page", () => {
   beforeEach(() => {

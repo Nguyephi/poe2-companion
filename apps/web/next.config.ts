@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   redirects: async () => [
     { source: "/item", destination: "/loot", permanent: false },
     { source: "/helper", destination: "/settings", permanent: false },
+    { source: "/builds", destination: "/tree", permanent: false },
   ],
   // The default corner covers the tree's Undo button while developing.
   devIndicators: { position: "bottom-right" },

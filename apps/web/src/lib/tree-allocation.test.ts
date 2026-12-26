@@ -172,6 +172,22 @@ describe("locked branches", () => {
     expect(release(graph, first.allocated, setup, 4, new Set([3])).heldFor).toEqual([3]);
   });
 
+  it("is not held up by a locked node that waits to be unlocked beside the tree", () => {
+    // 0-1-2-6, and the locked 3 beside 2 needs 5, which is not allocated.
+    const beside = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0, 2]),
+      node(2, [1, 3, 6]),
+      node(3, [2], { unlock: { nodes: [5] } }),
+      node(5, []),
+      node(6, [2]),
+    ]);
+    const plain: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+    const result = release(beside, new Set([0, 1, 2, 3, 6]), plain, 1, new Set([3]));
+    expect(sorted(result.removed)).toEqual([1, 2, 6]);
+    expect(sorted(result.allocated)).toEqual([0, 3]);
+  });
+
   it("does not remove a locked node", () => {
     expect(release(graph, new Set([0, 1, 2]), setup, 2, new Set([2])).removed).toEqual([]);
   });

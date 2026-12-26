@@ -7,7 +7,7 @@ Last updated: 2026-12-26. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
 - Open, green, **merged by the user only** (engine): #33 stat tally (now based on `main`), then #34 optimizer.
 - Open: #35 tree page redesign, stacked on #34. It holds the current page. Work on `feat/tree-page-redesign`.
 - Stacked merges: squash-merge without `--delete-branch`, retarget the next PR to `main`, merge `main` into its branch.
-- The page today, built to the user's plan of 2026-12-26 and **not yet approved by them**:
+- The page today, built to the user's plan of 2026-12-26, approved on 2026-12-26:
   - Straight into the tree: no title, one slim header row, only the search above the map, stats on the right. "Fill the tree" is a closed section under the map.
   - Drawn with GGG's own pictures from the official tree export: portrait, frames, icons, curved links. Other pages still use none of GGG's art.
   - Search takes several stats separated by commas (any of them matches), rings the matches and dims the rest. Enter goes to the next match, Shift+Enter back. Node text is in the hover box only.
@@ -16,8 +16,8 @@ Last updated: 2026-12-26. Read with `CLAUDE.md`, `docs/roadmap.md` and `TODO.md`
   - Lock: hover a node and press L, or right-click. Neither a locked node nor its only way to the start can be removed (the user's rule, 2026-12-26); once a second way is allocated, the first can go. Fill keeps locked nodes. Works in every tab.
   - Stats: "Tree only" or "With my gear", one choice for all tabs.
 - Fixed with it: some nodes give another class different stats (18 of the sample Shadow's 34 did), and the page showed the wrong ones; nodes only one ascendancy unlocks (197 for the Oracle) were shown to everyone; paths could cut through mastery icons.
-- After approval: solved builds, see `docs/solved-builds.md`. `/builds` waits until then.
-- Known limits: the try-out on My character is kept per class, so importing another character of the same class shows the same changes on it; Fill uses the nodes an Oracle's Unseen Path unlocks only when that node is locked; green/red follow the sign, not whether it is good; weapon sets, jewels and attribute choices are not modelled; gear lines that change only the item itself, bonded lines, flasks and charms are left out of the totals; switching tabs resets search and map position; two browser windows can overwrite each other's planner list; no pinch zoom on touch; Abyssal Lich has no nodes in the data.
+- Next: solved builds on this page, see `docs/solved-builds.md`. The Builds page is gone (the user's wish, 2026-12-26); `/builds` leads to the tree.
+- Known limits: switching away from the Oracle, editing and switching back loses ordinary nodes reached only through ones the Unseen Path unlocks (Undo restores them); the try-out on My character is kept per class, so importing another character of the same class shows the same changes on it; Fill uses the nodes an Oracle's Unseen Path unlocks only when that node is locked; green/red follow the sign, not whether it is good; weapon sets, jewels and attribute choices are not modelled; gear lines that change only the item itself, bonded lines, flasks and charms are left out of the totals; switching tabs resets search and map position; two browser windows can overwrite each other's planner list; no pinch zoom on touch; Abyssal Lich has no nodes in the data.
 - The data is patch 1.0.0.5.3. RePoE has moved on to 1.0.1.2.2 (seen 2026-12-26), so `data:update` can no longer rebuild 1.0.0.5.3; `data:tree` can.
 
 ## Where we are

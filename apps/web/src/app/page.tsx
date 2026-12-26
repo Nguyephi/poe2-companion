@@ -9,8 +9,11 @@ const SECTIONS = [
     "Loot appraisal",
     "See every modifier, tier and roll range of the item you just checked.",
   ],
-  ["/builds", "Builds", "Search builds by what you want to play. Coming soon."],
-  ["/tree", "Passive tree", "Plan passive nodes and watch your numbers change. Coming soon."],
+  [
+    "/tree",
+    "Passive tree",
+    "Plan passive nodes on the game's own tree and watch your numbers change.",
+  ],
 ] as const;
 
 export default function Home() {

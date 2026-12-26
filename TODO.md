@@ -83,7 +83,7 @@ One task = one branch = one PR. Branch names in brackets. Mark done with `[x]`. 
 - [x] Live stat tally for the planned tree, from the nodes' own text (not gear, level or skills) `[feat/tree-stats]`
 - [x] Optimizer: fill the tree to a point budget for a stat objective (123 main + 8 ascendancy default per community guides, editable) `[feat/tree-optimizer]`
 - [ ] Tree page redesign: the game's look, comma search, locks, named tabs, character try-out, stats with gear `[feat/tree-page-redesign]` (PR #35, waiting for the user's check)
-- [ ] Solved builds, tree-only ratings first: design session, then generator, then `/builds` (`docs/solved-builds.md`) `[feat/tree-builds]`
+- [ ] Solved builds, tree-only ratings first: found on the tree page, five PRs (`docs/solved-builds.md`) `[feat/tree-builds]`
 - [ ] Export the build as an in-game `.build` file (write via helper or download) `[feat/build-file-export]`
 
 ## M5. Build database

@@ -149,6 +149,8 @@ function flood(graph: Graph, allocated: ReadonlySet<number>, from: Iterable<numb
   const seen = new Set<number>(from);
   const queue = [...seen];
   for (let at = 0; at < queue.length; at++) {
+    // A locked node still waiting to be unlocked joins nothing to anything.
+    if (!isOpen(graph, allocated, queue[at] as number)) continue;
     for (const next of graph.get(queue[at] as number)?.links ?? []) {
       if (allocated.has(next) && !seen.has(next) && isOpen(graph, allocated, next)) {
         seen.add(next);
