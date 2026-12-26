@@ -85,8 +85,11 @@ describe("My character", () => {
         .closest("li"),
     );
     cells.push(within(list).getByText("Charm 2: empty").closest("li"));
-    // Without a fixed row, the grid would drop them into the empty cells around the helmet.
-    for (const cell of cells) expect(cell).toHaveClass("row-start-4");
+    const helmet = within(list)
+      .getByRole("button", { name: /^Helmet/ })
+      .closest("li");
+    const top = (cell: HTMLElement | null) => parseFloat(cell?.style.top ?? "");
+    for (const cell of cells) expect(top(cell)).toBeGreaterThan(top(helmet) + 70);
   });
 
   it("shows the item tooltip on hover and on keyboard focus, and hides it with Escape", async () => {

@@ -317,6 +317,7 @@ function Tabs({
       plans={plans}
       withGear={withGear}
       onWithGear={setWithGear}
+      onNewTab={planners.length < MAX_PLANNERS ? () => setNaming("new") : null}
       onSaveAs={
         planners.length < MAX_PLANNERS ? (take) => setNaming({ first: take(), take }) : null
       }

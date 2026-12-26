@@ -81,6 +81,17 @@ describe("Equipped gear page", () => {
     expect(within(tip).getByText("14.00%")).toBeInTheDocument();
   });
 
+  it("draws each slot by what is in it, and a faint shape in an empty one", async () => {
+    storeSampleCharacter();
+    show();
+    const drawn = (name: RegExp) =>
+      screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("data-kind");
+    expect(drawn(/^Helmet: /)).toBe("helmet");
+    expect(drawn(/^Flask 1: /)).toBe("life-flask");
+    expect(drawn(/^Flask 2: /)).toBe("mana-flask");
+    expect(screen.getByText("Charm 3: empty")).toBeInTheDocument();
+  });
+
   it("asks for weapon lines only for weapons", () => {
     const spy = vi.fn((url: string, init: RequestInit) =>
       POST(new Request(`http://localhost${url}`, init)),

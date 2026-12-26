@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Watcher } from "@/components/ornaments";
 import { MyCharacter } from "@/components/my-character";
 import { Keys } from "@/components/keys";
 import { Panel } from "@/components/panel";
@@ -18,13 +19,14 @@ const SECTIONS = [
 
 export default function Home() {
   return (
-    <>
+    <div className="relative">
+      <Watcher className="absolute -top-10 right-0 -z-10 h-96 opacity-60 max-sm:opacity-20" />
       <h1 className="text-4xl font-semibold sm:text-5xl">
         Hover an item.
         <br />
         Press <Keys combo="F8" />
       </h1>
-      <p className="mt-5 max-w-prose text-lg text-muted">
+      <p className="mt-5 max-w-md text-lg text-muted">
         The desktop helper copies the item you are pointing at, and it appears in your browser
         without taking you out of the game.
       </p>
@@ -57,6 +59,6 @@ export default function Home() {
         Loading your character from your account is not possible yet: Grinding Gear Games is not
         accepting new app registrations.
       </p>
-    </>
+    </div>
   );
 }
