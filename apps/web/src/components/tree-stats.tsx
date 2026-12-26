@@ -1,7 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { StatChange, StatGroup, StatRow } from "@poe2/engine";
+import type { PobEquippedItem } from "@poe2/items";
+import { itemName } from "@/lib/item-name";
+import { rarityClass } from "@/lib/rarity";
+import { isSituational, itemLines } from "@/lib/stat-sources";
 import { matchesQuery } from "@/lib/tree-search";
 import { Panel } from "./panel";
 
@@ -59,12 +63,37 @@ export function TreeStats(props: {
   preview: readonly StatChange[] | null;
   /** The character's gear: whether its lines are in `rows`, and how many could not be counted. */
   gear?: { on: boolean; left: number; onChange(on: boolean): void };
+  /** The stat whose nodes are lit on the map, and the one that was picked to stay lit. */
+  lit?: string | null;
+  picked?: string | null;
+  /** The gear each stat comes from, when gear is counted. */
+  sources?: ReadonlyMap<string, readonly PobEquippedItem[]>;
+  onPoint?(key: string | null): void;
+  onPick?(key: string): void;
 }) {
   const filterId = useId();
   const headingId = useId();
   const [query, setQuery] = useState("");
   const shown = props.rows.filter((row) => matchesQuery(row.text, query));
   const groups = [...new Set(shown.map((row) => row.group))] as StatGroup[];
+  const [closed, setClosed] = useState<ReadonlySet<StatGroup>>(new Set());
+  const [full, setFull] = useState<ReadonlySet<StatGroup>>(new Set());
+  const flip = (set: ReadonlySet<StatGroup>, group: StatGroup) => {
+    const next = new Set(set);
+    if (!next.delete(group)) next.add(group);
+    return next;
+  };
+  const line = (row: StatRow) => (
+    <StatLine
+      key={row.key}
+      row={row}
+      lit={props.lit === row.key}
+      picked={props.picked === row.key}
+      gear={props.sources?.get(row.key)}
+      onPoint={props.onPoint}
+      onPick={props.onPick}
+    />
+  );
 
   return (
     <section aria-labelledby={headingId}>
@@ -131,21 +160,178 @@ export function TreeStats(props: {
             aria-label="Stat totals"
             className="flex max-h-96 flex-col gap-3 overflow-y-auto lg:max-h-none lg:overflow-visible"
           >
-            {groups.map((group) => (
-              <div key={group}>
-                <h3 className="font-semibold">{group}</h3>
-                <ul className="flex flex-col gap-1 text-sm">
-                  {shown
-                    .filter((row) => row.group === group)
-                    .map((row) => (
-                      <li key={row.key}>{row.text}</li>
-                    ))}
-                </ul>
-              </div>
-            ))}
+            {groups.map((group) => {
+              const own = shown.filter((row) => row.group === group);
+              // A filter shows all it finds; otherwise the lines read less often wait below.
+              const plain = own
+                .filter((row) => query.trim() || !isSituational(row))
+                .sort((a, b) => Math.abs(b.values[0] ?? 0) - Math.abs(a.values[0] ?? 0));
+              const rest = own.filter((row) => !plain.includes(row));
+              const open = query.trim() !== "" || !closed.has(group);
+              return (
+                <div key={group}>
+                  <h3 className="border-b border-line font-semibold">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      className="flex w-full cursor-pointer justify-between py-1 text-left hover:text-gold"
+                      onClick={() => setClosed(flip(closed, group))}
+                    >
+                      {group}
+                      <span aria-hidden className="font-sans text-sm text-muted">
+                        {own.length} {open ? "▾" : "▸"}
+                      </span>
+                    </button>
+                  </h3>
+                  {open && (
+                    <>
+                      <ul className="mt-1 flex flex-col text-sm">
+                        {plain.map(line)}
+                        {full.has(group) && rest.map(line)}
+                      </ul>
+                      {rest.length > 0 && (
+                        <button
+                          type="button"
+                          aria-expanded={full.has(group)}
+                          aria-label={`${full.has(group) ? "Hide" : rest.length} situational in ${group}`}
+                          className="mt-1 cursor-pointer px-2 text-sm text-gold underline"
+                          onClick={() => setFull(flip(full, group))}
+                        >
+                          {full.has(group) ? "Hide situational" : `${rest.length} situational`}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </Panel>
     </section>
+  );
+}
+
+/** One total. Pointing at it lights up where it comes from; a click keeps that lit. */
+function StatLine({
+  row,
+  lit,
+  picked,
+  gear,
+  onPoint,
+  onPick,
+}: {
+  row: StatRow;
+  lit: boolean;
+  picked: boolean;
+  gear: readonly PobEquippedItem[] | undefined;
+  onPoint?: (key: string | null) => void;
+  onPick?: (key: string) => void;
+}) {
+  const tip = useId();
+  /** Where the line is on the screen while it is pointed at: the gear box goes beside it. */
+  const [at, setAt] = useState<DOMRect | null>(null);
+  const point = (element: Element) => {
+    setAt(element.getBoundingClientRect());
+    onPoint?.(row.key);
+  };
+  const leave = () => {
+    setAt(null);
+    onPoint?.(null);
+  };
+  const shown = at !== null && gear !== undefined;
+  const own = useRef<HTMLButtonElement>(null);
+  // The box is fixed to the screen: when the page moves under it, it goes along with a stat that
+  // has the focus, and closes for one that was only pointed at.
+  useEffect(() => {
+    if (!shown) return;
+    const hide = () => setAt(null);
+    const move = () =>
+      own.current && document.activeElement === own.current
+        ? setAt(own.current.getBoundingClientRect())
+        : hide();
+    const key = (event: KeyboardEvent) => event.key === "Escape" && hide();
+    window.addEventListener("scroll", move, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("scroll", move, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [shown]);
+  return (
+    <li>
+      <button
+        ref={own}
+        type="button"
+        aria-pressed={picked}
+        aria-describedby={shown ? tip : undefined}
+        className={`w-full cursor-pointer border-l-2 px-2 py-0.5 text-left ${lit ? "border-gold bg-gold/10" : "border-transparent"}`}
+        onPointerEnter={(event) => point(event.currentTarget)}
+        onPointerLeave={leave}
+        onFocus={(event) => point(event.currentTarget)}
+        onBlur={leave}
+        onClick={() => onPick?.(row.key)}
+      >
+        {row.text}
+      </button>
+      {shown && <GearBox id={tip} at={at} stat={row.key} gear={gear} />}
+    </li>
+  );
+}
+
+/** The items a stat comes from, with all they say and the lines that count marked. */
+function GearBox({
+  id,
+  at,
+  stat,
+  gear,
+}: {
+  id: string;
+  at: DOMRect;
+  stat: string;
+  gear: readonly PobEquippedItem[];
+}) {
+  // Left of the stats panel; where there is no room, along the foot of the screen.
+  const beside = at.left > 320;
+  // All an item says fits for a few items; for more, only what counts.
+  const brief = !beside || gear.length > 4;
+  const box = useRef<HTMLDivElement>(null);
+  // Level with the stat, and as high up as it takes to stay on the screen.
+  useLayoutEffect(() => {
+    if (!box.current || !beside) return;
+    const top = Math.min(at.top, window.innerHeight - box.current.offsetHeight - 8);
+    box.current.style.top = `${Math.max(8, top)}px`;
+  }, [at, beside, gear]);
+  return (
+    <div
+      ref={box}
+      id={id}
+      role="tooltip"
+      className="pointer-events-none fixed z-20 flex max-h-[95dvh] flex-row-reverse flex-wrap items-start gap-2 overflow-hidden text-sm"
+      style={
+        beside
+          ? { right: window.innerWidth - at.left + 12, maxWidth: at.left - 24 }
+          : { left: 8, right: 8, ...(at.top > window.innerHeight / 2 ? { top: 8 } : { bottom: 8 }) }
+      }
+    >
+      {gear.map(({ slot, item }) => (
+        <div key={slot} className="w-64 border border-gold bg-surface p-3 shadow-lg">
+          <p className={`font-display font-semibold ${rarityClass(item.rarity)}`}>
+            {itemName(item)}
+          </p>
+          <p className="mb-1 text-xs text-muted">{slot}</p>
+          <ul>
+            {itemLines(item, stat)
+              .filter((line) => !brief || line.gives)
+              .map(({ text, gives }, index) => (
+                <li key={index} className={gives ? "font-semibold text-gold" : "text-muted"}>
+                  {gives && <span className="sr-only">Counts: </span>}
+                  {text}
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }

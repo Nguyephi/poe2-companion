@@ -456,6 +456,30 @@ describe("Passive tree viewer", () => {
     expect(screen.getByRole("option", { name: "None in the game yet" })).toBeInTheDocument();
   });
 
+  it("keeps a clicked stat lit until it is stopped, searched past, or gone", async () => {
+    storeSampleCharacter();
+    show();
+    const box = await search();
+    const stat = () => screen.getByRole("button", { name: "46% increased Attack Damage" });
+    const stop = () => screen.queryByRole("button", { name: /^Stop showing/ });
+    fireEvent.click(stat());
+    expect(stat()).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("plan-notice")).toHaveTextContent(/^From \d+ nodes?\. \d+ other/);
+    fireEvent.click(stop()!);
+    expect(stat()).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(stat());
+    fireEvent.change(box, { target: { value: "life" } });
+    expect(stop()).not.toBeInTheDocument();
+
+    openTab("Planner 1");
+    fireEvent.click(screen.getByRole("button", { name: "Start from my character" }));
+    fireEvent.click(await screen.findByRole("button", { name: "46% increased Attack Damage" }));
+    expect(stop()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear plan" }));
+    expect(stop()).not.toBeInTheDocument();
+  });
+
   it("closes a tab without losing the build, and opens it again from the drawer", async () => {
     show();
     await search();

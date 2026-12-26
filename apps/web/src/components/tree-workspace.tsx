@@ -6,6 +6,7 @@ import { compareTallies, tally, type Objective } from "@poe2/engine";
 import type { Character } from "@/lib/character-store";
 import { nodesFor } from "@/lib/class-tree";
 import { gearLines } from "@/lib/gear-lines";
+import { gearByStat, nodesByStat } from "@/lib/stat-sources";
 import type { Optimize, Search } from "@/lib/optimize-client";
 import { planKeyOf, type Planner } from "@/lib/planner-store";
 import {
@@ -192,6 +193,40 @@ export function TreeWorkspace({
       comparable ? compareTallies(rows, tally([...statsOf(byId, characterIds), ...extra])) : [],
     [comparable, rows, byId, characterIds, extra],
   );
+
+  // Where the stat being looked at comes from: pointed at, or picked to stay lit.
+  const [stat, setStat] = useState<{ hovered: string | null; picked: string | null }>({
+    hovered: null,
+    picked: null,
+  });
+  const [frame, setFrame] = useState<{ ids: readonly number[]; seq: number } | null>(null);
+  const statNodes = useMemo(() => nodesByStat(layout.nodes), [layout]);
+  const statGear = useMemo(
+    () => (withGear && character ? gearByStat(character.build.equipped) : undefined),
+    [withGear, character],
+  );
+  // Only while the panel still has it: a change to the plan can take a stat away.
+  const has = (key: string | null) => key !== null && rows.some((row) => row.key === key);
+  const picked = has(stat.picked) ? rows.find((row) => row.key === stat.picked) : undefined;
+  const statKey = has(stat.hovered) ? stat.hovered : (picked?.key ?? null);
+  const dropStat = () => setStat({ hovered: null, picked: null });
+  const lit = useMemo(() => {
+    if (statKey === null) return null;
+    const all = statNodes.get(statKey) ?? NO_IDS;
+    return { all: new Set(all), giving: new Set(all.filter((id) => allocated.has(id))) };
+  }, [statKey, statNodes, allocated]);
+  const pickStat = (key: string) => {
+    if (picked?.key === key) return dropStat();
+    setStat({ hovered: null, picked: key });
+    const all = statNodes.get(key) ?? NO_IDS;
+    const giving = all.filter((id) => allocated.has(id));
+    setFrame((was) => ({ ids: giving, seq: (was?.seq ?? 0) + 1 }));
+    const pieces = (statGear?.get(key) ?? []).map((entry) => entry.slot);
+    const from = [...(giving.length > 0 ? [count(giving.length, "node")] : []), ...pieces];
+    setNotice(
+      `From ${from.join(", ")}. ${count(all.length - giving.length, "other node")} on the tree also ${all.length - giving.length === 1 ? "has" : "have"} it.`,
+    );
+  };
 
   // What clicking a node would do. The hovered node, or the selected one, so it works from the
   // keyboard too.
@@ -553,6 +588,8 @@ export function TreeWorkspace({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            // The map shows one thing at a time: what is searched for now.
+            dropStat();
             setAt(-1);
           }}
           onKeyDown={(event) => {
@@ -591,10 +628,12 @@ export function TreeWorkspace({
               allocated={allocated}
               added={own ? plan.added : undefined}
               removed={own ? plan.removed : undefined}
-              matches={matches}
+              matches={lit?.all ?? matches}
+              giving={lit?.giving}
               selectedId={selectedId}
               hoveredId={hoveredId}
               focus={focus}
+              frame={frame}
               start={MIDDLE}
               tooltip={tooltip}
               controls={{ place: setup ? "corner" : "middle", content: controls }}
@@ -616,6 +655,15 @@ export function TreeWorkspace({
                     A locked branch ({count(detached.size, "node")}) is cut off from your start.
                     Click it to join it the shortest way, or draw another way to it.
                   </p>
+                )}
+                {picked && (
+                  <button
+                    type="button"
+                    className={`${small} pointer-events-auto text-left`}
+                    onClick={dropStat}
+                  >
+                    Stop showing “{picked.text}”
+                  </button>
                 )}
                 <p
                   data-testid="plan-notice"
@@ -668,6 +716,11 @@ export function TreeWorkspace({
             rows={rows}
             changed={changed}
             preview={overLimit ? null : preview}
+            lit={statKey}
+            picked={picked?.key ?? null}
+            sources={statGear}
+            onPoint={(key) => setStat((was) => ({ ...was, hovered: key }))}
+            onPick={pickStat}
             gear={gear ? { on: withGear, left: gear.left, onChange: onWithGear } : undefined}
           />
         </div>

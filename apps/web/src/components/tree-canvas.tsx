@@ -23,6 +23,8 @@ interface Props {
   allocated: ReadonlySet<number>;
   /** The ids a search matched; null when nothing is being searched. */
   matches: ReadonlySet<number> | null;
+  /** Of the matches, the allocated nodes a stat comes from. */
+  giving?: ReadonlySet<number>;
   selectedId: number | null;
   hoveredId: number | null;
   added?: ReadonlySet<number>;
@@ -34,6 +36,8 @@ interface Props {
   portrait?: PaintState["portrait"];
   /** Centre the map on this node. A new `seq` centres again on the same node. */
   focus: { id: number; seq: number } | null;
+  /** Show all of these nodes at once. A new `seq` shows them again. */
+  frame?: { ids: readonly number[]; seq: number } | null;
   /** Where to look first, such as the character's class start; the whole tree if null. */
   start: Point | null;
   /** Shown beside the pointer while it is over a node, and beside a node that was picked. */
@@ -128,7 +132,7 @@ export function TreeCanvas(props: Props) {
       placeCentre();
       const context = element.getContext("2d");
       if (!context) return;
-      const { allocated, matches, selectedId, hoveredId } = latest.current;
+      const { allocated, matches, giving, selectedId, hoveredId } = latest.current;
       const { added, removed, previewAdd, previewCut, locked, art, portrait } = latest.current;
       paintTree(context, {
         nodes,
@@ -138,6 +142,7 @@ export function TreeCanvas(props: Props) {
         dpr: ratio.current,
         allocated,
         matches,
+        giving,
         selectedId,
         hoveredId,
         added,
@@ -218,6 +223,35 @@ export function TreeCanvas(props: Props) {
     });
     return () => cancelAnimationFrame(frame);
   }, [focus, byId]);
+
+  const { frame: framing } = props;
+  const framed = useRef(0);
+  useEffect(() => {
+    if (!framing || framed.current === framing.seq) return;
+    framed.current = framing.seq;
+    const all = framing.ids.flatMap((id) => byId.get(id) ?? []);
+    if (all.length === 0) return;
+    const xs = all.map((node) => node.x);
+    const ys = all.map((node) => node.y);
+    // With room around them, so that one node is not zoomed in on as far as it goes.
+    const room = 900;
+    view.current = fitTo(
+      {
+        minX: Math.min(...xs) - room,
+        maxX: Math.max(...xs) + room,
+        minY: Math.min(...ys) - room,
+        maxY: Math.max(...ys) + room,
+      },
+      size.current,
+    );
+    paint.current();
+    // The box of a node that was picked before belongs to another place.
+    const frame = requestAnimationFrame(() => {
+      setTip(null);
+      latest.current.onHover(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [framing, byId]);
 
   const press = useRef<{ id: number; from: Point; last: Point; moved: boolean } | null>(null);
   const at = (event: React.MouseEvent): Point => {

@@ -62,6 +62,30 @@ const base = {
 
 const count = (calls: { op: string }[], op: string) => calls.filter((c) => c.op === op).length;
 
+/** The rings drawn around a node at a place on the screen, by colour. */
+const ringsAt = (calls: ReturnType<typeof recorder>["calls"], x: number) =>
+  calls.flatMap((call, at) =>
+    call.op === "arc" && call.args[0] === x && calls[at + 1]?.op === "stroke"
+      ? [String(calls[at + 1]?.stroke)]
+      : [],
+  );
+
+describe("a stat's nodes", () => {
+  it("rings the allocated ones in gold and the others in green", () => {
+    const { ctx, calls } = recorder();
+    paintTree(ctx, {
+      ...base,
+      allocated: new Set([1]),
+      matches: new Set([1, 2]),
+      giving: new Set([1]),
+    });
+    expect(ringsAt(calls, 100)).toContain("#ffd76a");
+    expect(ringsAt(calls, 100)).not.toContain("#6fcf7f");
+    expect(ringsAt(calls, 200)).toContain("#6fcf7f");
+    expect(ringsAt(calls, 200)).not.toContain("#ffd76a");
+  });
+});
+
 describe("paintTree", () => {
   it("clears the canvas at the device pixel ratio", () => {
     const { ctx, calls } = recorder();

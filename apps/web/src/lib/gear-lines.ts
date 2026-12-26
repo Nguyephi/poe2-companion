@@ -72,10 +72,15 @@ export interface GearLines {
   left: number;
 }
 
-export function gearLines(equipped: readonly PobEquippedItem[]): GearLines {
-  const lines: string[] = [];
+/** The lines that count, each with the item it is on. */
+export function gearEntries(equipped: readonly PobEquippedItem[]): {
+  counted: { entry: PobEquippedItem; text: string }[];
+  left: number;
+} {
+  const counted: { entry: PobEquippedItem; text: string }[] = [];
   let left = 0;
-  for (const { slot, item } of equipped) {
+  for (const entry of equipped) {
+    const { slot, item } = entry;
     const own = SLOTS[slot];
     if (!own || item.unidentified) continue;
     // A quiver sits in a weapon slot, but what it says is about the character. A magic one has its
@@ -89,8 +94,13 @@ export function gearLines(equipped: readonly PobEquippedItem[]): GearLines {
     for (const { text } of all) {
       // "Bonded" lines need a passive that this does not know of.
       if (local.has(template(text)) || /^Bonded:/.test(text)) left++;
-      else lines.push(text);
+      else counted.push({ entry, text });
     }
   }
-  return { lines, left };
+  return { counted, left };
+}
+
+export function gearLines(equipped: readonly PobEquippedItem[]): GearLines {
+  const { counted, left } = gearEntries(equipped);
+  return { lines: counted.map(({ text }) => text), left };
 }
