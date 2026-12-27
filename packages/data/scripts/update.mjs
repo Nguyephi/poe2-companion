@@ -14,12 +14,11 @@ import { fileURLToPath } from "node:url";
 import { trimBaseItems, validateBaseItems } from "../src/base-items.ts";
 import { trimLocalMods, validateLocalMods } from "../src/mods.ts";
 import { trimPassiveTree, validatePassiveTree } from "../src/passive-tree.ts";
+import { TREE_REPO, TREE_TAGS, writeTree } from "./tree.mjs";
 
 const INDEX = "https://repoe-fork.github.io/poe2/";
 const SOURCE = `${INDEX}base_items.min.json`;
 const MODS_SOURCE = `${INDEX}mods.min.json`;
-// GGG's own export of the passive tree, tagged per release ("1.0.0" for patch 1.0.0.5.3).
-const TREE_REPO = "grindinggear/poe2-skilltree-export";
 const USER_AGENT =
   "poe2-companion-data-update (https://github.com/Nguyephi/poe2-companion; fetches game data once per patch)";
 
@@ -70,12 +69,10 @@ const parseObject = (data, what) => {
   }
   return parsed;
 };
-// Pinned per patch, so a later patch never silently pairs new data with an old tree.
-const TREE_TAGS = { "1.0.0.5.3": "1.0.0" };
 const treeTag = TREE_TAGS[patch];
 if (!treeTag) {
   console.error(
-    `No passive tree tag is known for patch ${patch}. Add it to TREE_TAGS in scripts/update.mjs after checking ${TREE_REPO}'s releases.`,
+    `No passive tree tag is known for patch ${patch}. Add it to TREE_TAGS in scripts/tree.mjs after checking ${TREE_REPO}'s releases.`,
   );
   process.exit(1);
 }
@@ -94,8 +91,7 @@ const items = validateBaseItems(trimBaseItems(parseObject(bytes, "base items"), 
 const lines = (list) => `[\n${list.map((entry) => JSON.stringify(entry)).join(",\n")}\n]\n`;
 const body = lines(items);
 const modsBody = lines(mods);
-// One node per line, so a patch's diff stays readable.
-const treeBody = `{\n"classes": ${JSON.stringify(tree.classes)},\n"bounds": ${JSON.stringify(tree.bounds)},\n"nodes": [\n${tree.nodes.map((node) => JSON.stringify(node)).join(",\n")}\n]\n}\n`;
+const treeBody = writeTree(tree);
 const manifest = `${JSON.stringify(
   {
     patch,

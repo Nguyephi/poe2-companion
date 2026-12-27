@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "data:update": "node scripts/update.mjs"
+    "data:update": "node scripts/update.mjs",
+    "data:tree": "node scripts/update-tree.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

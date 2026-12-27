@@ -4,7 +4,6 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
 import { FakeSocket, open, sendItem } from "@/test/fake-helper";
-import BuildsPage from "./builds/page";
 import SettingsPage from "./settings/page";
 import LootPage from "./loot/page";
 
@@ -32,11 +31,8 @@ afterEach(() => {
 });
 
 describe("shared helper feed", () => {
-  it.each([
-    ["Settings", <SettingsPage key="s" />],
-    ["Builds", <BuildsPage key="b" />],
-  ])("keeps an item that arrives on the %s page for the Loot page", (_name, page) => {
-    const { rerender } = render(app(page));
+  it("keeps an item that arrives on another page for the Loot page", () => {
+    const { rerender } = render(app(<SettingsPage />));
     open();
 
     sendItem(ring("Elsewhere"));
@@ -127,7 +123,7 @@ describe("shared helper feed", () => {
   });
 
   it("shows the connection and the last item in the header, linking to the Loot page", () => {
-    render(app(<BuildsPage />));
+    render(app(<SettingsPage />));
     expect(latest()).toHaveAccessibleName("Helper not running. No item yet");
 
     open();

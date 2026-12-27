@@ -23,6 +23,7 @@ All numbers come from game data and the deterministic engine. The AI (Claude API
 - Typecheck: `pnpm typecheck`
 - Format: `pnpm format` (check only: `pnpm format:check`)
 - Build: `pnpm build`
+- Passive tree data and pictures: `pnpm data:tree <patch>` (from GGG's official export)
 
 ## Folder structure
 - `apps/web/src/app`: Next.js app router pages and API routes
@@ -77,6 +78,7 @@ How to merge: `gh pr merge <number> --squash --delete-branch`, then `git switch 
 ## Domain notes
 - GGG's PoE2 API is limited: characters (with equipped items), profile, leagues, ladder (top 1,000), currency exchange. There are no PoE2 stash endpoints.
 - The only official data export is the passive and atlas trees. Stats, mods, gems, and monsters come from datamined exports.
+- GGG art: only the pictures in GGG's official tree export, on the tree page only (`apps/web/public/tree-art`). No other GGG art, logos or fonts.
 - Proven builds are seeded from shared PoB2 codes and in-game `.build` files, plus engine-found builds. Do not use poe.ninja's builds/character endpoints (internal, not for third-party use); its economy API is fine. Do not copy third-party guide content. Every build is re-scored by our own engine.
 - Plan and task list: `docs/roadmap.md` and `TODO.md`.
 - Desktop helper (`apps/helper`) rule: one game action per keypress, clipboard, `Client.txt` and PoB2's Builds folder only (read-only, `.xml` files only, never anything else in PoB2's folders), plus writing `.build` and `.filter` files the game is designed to read. Never read game memory, inject, automate play, or modify game files. Captured items reach the browser through a WebSocket bound to 127.0.0.1 that accepts only the companion app's Origin. The helper has no overlay: its only window is Settings, opened from the tray.

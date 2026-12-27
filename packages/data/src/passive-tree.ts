@@ -1,8 +1,8 @@
 /**
  * The passive skill tree: nodes, their links and positions, and the classes. Pure: it only
  * reshapes and checks the official export (grindinggear/poe2-skilltree-export). `scripts/update.mjs`
- * fetches it; `passive-tree-data.ts` serves it. Icons and group arcs are left out on purpose: the
- * export has no images, and a viewer can draw straight links from the positions.
+ * fetches it; `passive-tree-data.ts` serves it. Icons are kept as names: `scripts/update-tree.mjs`
+ * fetches the export's pictures and says where on them each name is.
  */
 
 export const NODE_KINDS = [
@@ -39,6 +39,30 @@ export interface PassiveNode {
   hideLinks?: true;
   /** Attributes the node grants. */
   attributes?: { str: number; dex: number; int: number };
+  /** Name of its icon on the export's sprite sheets. */
+  icon?: string;
+  /** Name of a mastery's background picture. */
+  effect?: string;
+  /**
+   * The links drawn as an arc: the other node, and the middle of the circle both ends lie on.
+   * Told once per link, on the node with the lower id. Other links are straight.
+   */
+  curves?: [to: number, x: number, y: number][];
+  /**
+   * All of these must be allocated before it can be; `ascendancy` must also be the chosen one. For a
+   * few Duelist nodes the export names nodes it does not hold: those can never be allocated.
+   */
+  unlock?: { nodes: number[]; ascendancy?: string };
+}
+
+/** What a class has in place of a node. Its id, place and links stay the node's own. */
+export interface NodeOverride {
+  node: number;
+  name: string;
+  stats: string[];
+  kind: NodeKind;
+  icon?: string;
+  attributes?: { str: number; dex: number; int: number };
 }
 
 export interface PassiveClass {
@@ -47,7 +71,13 @@ export interface PassiveClass {
   dex: number;
   int: number;
   /** `name` is null for an ascendancy the export lists but the game has not named yet. */
-  ascendancies: { id: string; name: string | null }[];
+  ascendancies: {
+    id: string;
+    name: string | null;
+    /** From the ascendancy's start node to the middle of its picture. */
+    offset?: [x: number, y: number];
+  }[];
+  overrides?: NodeOverride[];
 }
 
 export interface PassiveTree {
@@ -84,6 +114,31 @@ function kindOf(node: Raw): NodeKind {
   return node.isNotable ? "notable" : "small";
 }
 
+/** "Art/2DArt/SkillIcons/passives/life1.png" -> "passives/life1". */
+export const artName = (path: string): string =>
+  path
+    .replace(
+      /^Art\/2DArt\/(SkillIcons|UIImages\/InGame\/PassiveMastery\/MasteryBackgroundGraphic)\//,
+      "",
+    )
+    .replace(/\.png$/, "");
+
+function attributesOf(node: Raw) {
+  const str = Number(node.grantedStrength ?? 0);
+  const dex = Number(node.grantedDexterity ?? 0);
+  const int = Number(node.grantedIntelligence ?? 0);
+  return str || dex || int ? { str, dex, int } : undefined;
+}
+
+function statsOf(id: number, raw: unknown): string[] {
+  return ((raw as unknown[]) ?? []).flatMap((text) => {
+    check(typeof text === "string", `node ${id} has a stat that is not text`);
+    return cleanStat(text)
+      .split("\n")
+      .filter((line) => line.trim() !== "");
+  });
+}
+
 /** Reshapes the export. Throws on anything it does not understand rather than guessing. */
 export function trimPassiveTree(raw: unknown): PassiveTree {
   check(isRecord(raw) && isRecord(raw.nodes) && Array.isArray(raw.classes), "not an export");
@@ -114,12 +169,7 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
     check(typeof node.name === "string", `node ${id} has no name`);
     check(Array.isArray(node.out) && Array.isArray(node.in), `node ${id}: links are not a list`);
     for (const to of [...node.out, ...node.in] as unknown[]) link(id, to);
-    const stats = ((node.stats as unknown[]) ?? []).flatMap((text) => {
-      check(typeof text === "string", `node ${id} has a stat that is not text`);
-      return cleanStat(text)
-        .split("\n")
-        .filter((line) => line.trim() !== "");
-    });
+    const stats = statsOf(id, node.stats);
     const out: PassiveNode = {
       id,
       name: cleanStat(node.name),
@@ -131,16 +181,48 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
     };
     if (typeof node.ascendancyId === "string") out.ascendancy = node.ascendancyId;
     if (Array.isArray(node.classStartIndex)) out.classStart = node.classStartIndex as number[];
-    const str = Number(node.grantedStrength ?? 0);
-    const dex = Number(node.grantedDexterity ?? 0);
-    const int = Number(node.grantedIntelligence ?? 0);
-    if (str || dex || int) out.attributes = { str, dex, int };
+    const attributes = attributesOf(node);
+    if (attributes) out.attributes = attributes;
+    if (typeof node.icon === "string" && node.icon) out.icon = artName(node.icon);
+    if (typeof node.activeEffectImage === "string") out.effect = artName(node.activeEffectImage);
+    if (isRecord(node.unlockConstraint)) {
+      const { nodes: needs, ascendancy } = node.unlockConstraint;
+      check(Array.isArray(needs) && needs.every(isNumber), `node ${id}: bad unlock`);
+      out.unlock = { nodes: needs, ...(typeof ascendancy === "string" ? { ascendancy } : {}) };
+    }
     if (node.isBlighted) out.blighted = true;
     if (node.hideConnection) out.hideLinks = true;
     nodes.push(out);
   }
   for (const node of nodes) node.links = [...(links.get(node.id) ?? [])].sort((a, b) => a - b);
   nodes.sort((a, b) => a.id - b.id);
+
+  // Curves: the export names the circle of some links; neighbours on one orbit share their group's.
+  const groups = isRecord(raw.groups) ? raw.groups : {};
+  const source = (id: number) => (raw.nodes as Raw)[String(id)] as Raw;
+  const named = (from: number, to: number) => {
+    const list = (source(from).connections as Raw[] | undefined) ?? [];
+    return list.find((entry) => Number(entry.to) === to);
+  };
+  for (const node of nodes) {
+    for (const to of node.links) {
+      if (to < node.id) continue;
+      const circle = named(node.id, to) ?? named(to, node.id);
+      let middle: unknown[] | null = null;
+      if (circle) middle = circle.orbit ? [circle.orbitX, circle.orbitY] : null;
+      else {
+        const [a, b] = [source(node.id), source(to)];
+        const group = groups[String(a.group)];
+        if (a.orbit && a.group === b.group && a.orbit === b.orbit && isRecord(group)) {
+          middle = [group.x, group.y];
+        }
+      }
+      if (!middle) continue;
+      const [x, y] = middle;
+      check(isNumber(x) && isNumber(y), `node ${node.id}: bad curve`);
+      (node.curves ??= []).push([to, x, y]);
+    }
+  }
 
   const classes = raw.classes.map((entry): PassiveClass => {
     check(isRecord(entry) && typeof entry.name === "string", "a class has no name");
@@ -150,7 +232,36 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
           (typeof ascendancy.name === "string" || ascendancy.name === null),
         `${entry.name}: bad ascendancy`,
       );
-      return { id: ascendancy.id, name: ascendancy.name };
+      const { offsetX, offsetY } = ascendancy;
+      return {
+        id: ascendancy.id,
+        name: ascendancy.name,
+        ...(isNumber(offsetX) && isNumber(offsetY)
+          ? { offset: [offsetX, offsetY] as [number, number] }
+          : {}),
+      };
+    });
+    const texts = isRecord(raw.skillOverrides) ? raw.skillOverrides : {};
+    // The export also names a node it does not hold: there is nothing to change there.
+    const pairs = Object.entries((entry.overridePairs as Raw) ?? {}).filter(([from]) =>
+      ids.has(Number(from)),
+    );
+    const overrides = pairs.map(([from, to]): NodeOverride => {
+      const id = Number(from);
+      const text = texts[String(to)];
+      check(
+        isRecord(text) && typeof text.name === "string",
+        `class ${entry.name}: no text for ${String(to)}`,
+      );
+      const attributes = attributesOf(text);
+      return {
+        node: id,
+        name: cleanStat(text.name),
+        stats: statsOf(id, text.stats),
+        kind: kindOf(text),
+        ...(typeof text.icon === "string" && text.icon ? { icon: artName(text.icon) } : {}),
+        ...(attributes ? { attributes } : {}),
+      };
     });
     const { base_str: str, base_dex: dex, base_int: int } = entry;
     check([str, dex, int].every(isNumber), `class ${entry.name}: bad attributes`);
@@ -160,6 +271,7 @@ export function trimPassiveTree(raw: unknown): PassiveTree {
       dex: dex as number,
       int: int as number,
       ascendancies,
+      ...(overrides.length > 0 ? { overrides } : {}),
     };
   });
   // Worked out from the nodes: the export's own min/max leave out a few nodes at the edges.
@@ -239,6 +351,30 @@ export function validatePassiveTree(data: unknown): PassiveTree {
         (node.hideLinks === undefined || node.hideLinks === true),
       `node ${id}: bad flag`,
     );
+    check(
+      (node.icon === undefined || typeof node.icon === "string") &&
+        (node.effect === undefined || typeof node.effect === "string"),
+      `node ${id}: bad art`,
+    );
+    check(
+      node.curves === undefined ||
+        (Array.isArray(node.curves) &&
+          node.curves.every(
+            (curve) =>
+              Array.isArray(curve) &&
+              curve.length === 3 &&
+              curve.every(isNumber) &&
+              linked.includes(curve[0] as number),
+          )),
+      `node ${id}: bad curve`,
+    );
+    check(
+      node.unlock === undefined ||
+        (isRecord(node.unlock) &&
+          Array.isArray(node.unlock.nodes) &&
+          node.unlock.nodes.every(isNumber)),
+      `node ${id}: bad unlock`,
+    );
     if (node.classStart !== undefined) {
       check(
         Array.isArray(node.classStart) &&
@@ -254,6 +390,21 @@ export function validatePassiveTree(data: unknown): PassiveTree {
     check(isRecord(entry) && typeof entry.name === "string", "a class has no name");
     check(Array.isArray(entry.ascendancies), `${entry.name}: no ascendancies list`);
     check([entry.str, entry.dex, entry.int].every(isNumber), `class ${entry.name}: bad attributes`);
+    check(
+      entry.overrides === undefined ||
+        (Array.isArray(entry.overrides) &&
+          entry.overrides.every(
+            (own) =>
+              isRecord(own) &&
+              isNumber(own.node) &&
+              byId.has(own.node) &&
+              typeof own.name === "string" &&
+              (NODE_KINDS as readonly unknown[]).includes(own.kind) &&
+              Array.isArray(own.stats) &&
+              own.stats.every((text) => typeof text === "string"),
+          )),
+      `class ${entry.name}: bad override`,
+    );
   }
   return data as unknown as PassiveTree;
 }

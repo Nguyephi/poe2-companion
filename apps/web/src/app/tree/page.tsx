@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
-import { PageHeading } from "@/components/page-heading";
 import { PassiveTreeViewer } from "@/components/passive-tree";
 
 export const metadata: Metadata = { title: "Passive tree" };
 
+/** Straight to the tree: the title is there for screen readers only. */
 export default function TreePage() {
   return (
-    <>
-      <PageHeading title="Passive tree">
-        The whole tree. Search for what you want and the matching nodes light up; drag to move and
-        scroll to zoom. Allocated nodes are drawn in gold: click a node to allocate the way to it,
-        click it again to remove it.
-      </PageHeading>
+    <div data-wide>
+      <h1 className="sr-only">Passive tree</h1>
       <PassiveTreeViewer />
-    </>
+    </div>
   );
 }

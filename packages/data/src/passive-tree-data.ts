@@ -6,7 +6,13 @@
 import snapshot from "../data/1.0.0.5.3/passive-tree.json";
 import { validatePassiveTree, type PassiveNode } from "./passive-tree";
 
-export type { NodeKind, PassiveClass, PassiveNode, PassiveTree } from "./passive-tree";
+export type {
+  NodeKind,
+  NodeOverride,
+  PassiveClass,
+  PassiveNode,
+  PassiveTree,
+} from "./passive-tree";
 
 const TREE = validatePassiveTree(snapshot);
 const BY_ID = new Map(TREE.nodes.map((node) => [node.id, node]));

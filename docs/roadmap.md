@@ -98,6 +98,8 @@ A `.build` file holds no rare item mods, so gear comparison needs a PoB2 code or
 
 **M5. Build database.** Supabase schema and migrations. Ingest PoB2 codes and `.build` files, re-score with the engine, auto-tag, store ratings. Seed with a curated starter set.
 
+**Solved builds.** The flagship: the engine finds and rates about 1,000 builds per patch, and users find the closest to the stats they list. Plan in `solved-builds.md`.
+
 **M6. Prompt search and editing.** Claude turns a prompt into tags and filters (server route, structured output, never numbers). Search the DB, show ranked results with ratings, open in the tree viewer, let the user edit nodes and gear with live recalculation, save edits.
 
 **M7. Engine-found builds and boss ratings.** Optimizer (searches node allocations for an archetype under the engine's score), boss profiles from datamined monster stats, per-boss ratings.

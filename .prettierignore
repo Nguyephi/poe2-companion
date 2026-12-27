@@ -12,3 +12,4 @@ next-env.d.ts
 
 # Markdown is hand-formatted (and apps/web/AGENTS.md is rewritten by `next dev`)
 *.md
+apps/web/public/tree-art/

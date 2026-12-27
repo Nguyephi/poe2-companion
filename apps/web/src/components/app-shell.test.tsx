@@ -27,7 +27,6 @@ describe("app shell", () => {
       ["Home", "/"],
       ["Equipped gear", "/character"],
       ["Loot appraisal", "/loot"],
-      ["Builds", "/builds"],
       ["Passive tree", "/tree"],
       ["Settings", "/settings"],
     ]);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGraph,
   connectedFromRoots,
+  missingUnlocks,
   notAllocatableBecause,
   pathTo,
   pointsUsed,
@@ -129,7 +130,7 @@ describe("release", () => {
 
   it("never removes a root, and ignores a node that is not allocated", () => {
     const start = set(1);
-    expect(release(graph, start, setup, 0)).toEqual({ allocated: start, removed: [] });
+    expect(release(graph, start, setup, 0)).toEqual({ allocated: start, removed: [], heldFor: [] });
     expect(release(graph, start, setup, 10).removed).toEqual([]);
     expect(release(graph, start, setup, 5).removed).toEqual([]);
   });
@@ -147,6 +148,108 @@ describe("connectedFromRoots", () => {
     expect(sorted(connectedFromRoots(graph, new Set([0, 1, 2, 5, 10]), setup))).toEqual([
       0, 1, 2, 10,
     ]);
+  });
+});
+
+describe("locked branches", () => {
+  it("does not remove any node on the only way to a locked one, and says which one needs it", () => {
+    for (const id of [1, 2]) {
+      const result = release(graph, set(1, 2, 3, 7), setup, id, new Set([3]));
+      expect(result.removed).toEqual([]);
+      expect(result.heldFor).toEqual([3]);
+      expect(sorted(result.allocated)).toEqual([0, 1, 2, 3, 7, 10]);
+    }
+  });
+
+  it("removes what lies beyond a locked node, or beside its way", () => {
+    expect(release(graph, set(1, 2, 3, 7), setup, 7, new Set([3])).removed).toEqual([7]);
+    expect(release(graph, set(1, 2, 3, 4), setup, 4, new Set([3])).removed).toEqual([4]);
+  });
+
+  it("removes one of two ways to a locked node, but then not the other", () => {
+    const first = release(graph, set(1, 2, 3, 4, 5), setup, 2, new Set([3]));
+    expect(first.removed).toEqual([2]);
+    expect(release(graph, first.allocated, setup, 4, new Set([3])).heldFor).toEqual([3]);
+  });
+
+  it("is not held up by a locked node that waits to be unlocked beside the tree", () => {
+    // 0-1-2-6, and the locked 3 beside 2 needs 5, which is not allocated.
+    const beside = buildGraph([
+      node(0, [1], { classStart: [0] }),
+      node(1, [0, 2]),
+      node(2, [1, 3, 6]),
+      node(3, [2], { unlock: { nodes: [5] } }),
+      node(5, []),
+      node(6, [2]),
+    ]);
+    const plain: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+    const result = release(beside, new Set([0, 1, 2, 3, 6]), plain, 1, new Set([3]));
+    expect(sorted(result.removed)).toEqual([1, 2, 6]);
+    expect(sorted(result.allocated)).toEqual([0, 3]);
+  });
+
+  it("does not remove a locked node", () => {
+    expect(release(graph, new Set([0, 1, 2]), setup, 2, new Set([2])).removed).toEqual([]);
+  });
+
+  it("finds the cheapest way to join a branch, not paying for what is allocated", () => {
+    // 3 and 5 are allocated but cut off: 4 joins 5, and with it 3.
+    expect(pathTo(graph, new Set([0, 1, 3, 5]), setup, 5)).toEqual([4]);
+    expect(pathTo(graph, new Set([0, 1, 3, 5]), setup, 7)).toEqual([2, 7]);
+  });
+});
+
+describe("nodes with conditions", () => {
+  const gated = buildGraph([
+    node(0, [1, 5], { classStart: [0] }),
+    node(1, [0, 2]),
+    node(2, [1, 3], { unlock: { nodes: [5] } }),
+    node(3, [2]),
+    node(4, [0], { unlock: { nodes: [5], ascendancy: "Druid1" } }),
+    node(5, [0]),
+    node(6, [0, 7], { kind: "mastery" }),
+    node(7, [6]),
+  ]);
+  const plain: Setup = { classIndex: 0, ascendancy: null, roots: [0] };
+
+  it("goes through a node only once what unlocks it is allocated", () => {
+    expect(pathTo(gated, new Set([0]), plain, 3)).toBeNull();
+    expect(missingUnlocks(gated, new Set([0]), 2)).toEqual([5]);
+    expect(pathTo(gated, new Set([0, 5]), plain, 3)).toEqual([1, 2, 3]);
+  });
+
+  it("removes what a node unlocked together with it", () => {
+    expect(release(gated, new Set([0, 1, 2, 3, 5]), plain, 5).removed).toEqual([2, 3, 5]);
+  });
+
+  it("removes what a node unlocked when the way to that node is removed", () => {
+    // 0-1-2-3, where 2 needs 5, and 5 hangs from 8.
+    const chain = buildGraph([
+      node(0, [1, 8], { classStart: [0] }),
+      node(1, [0, 2]),
+      node(2, [1, 3], { unlock: { nodes: [5] } }),
+      node(3, [2]),
+      node(8, [0, 5]),
+      node(5, [8]),
+    ]);
+    const all = new Set([0, 1, 2, 3, 5, 8]);
+    expect(sorted(release(chain, all, plain, 8).removed)).toEqual([2, 3, 5, 8]);
+  });
+
+  it("does not join a cut-off branch through a node that is still to be unlocked", () => {
+    expect(pathTo(gated, new Set([0, 1, 2, 3]), plain, 2)).toBeNull();
+    expect(pathTo(gated, new Set([0, 1, 2, 3]), plain, 3)).toBeNull();
+  });
+
+  it("leaves nodes that nothing joined before alone when another is removed", () => {
+    expect(release(graph, set(1, 2, 13), setup, 2).removed).toEqual([2]);
+    expect(release(graph, set(1, 2, 13), setup, 13).removed).toEqual([13]);
+  });
+
+  it("does not allocate another ascendancy's hidden nodes, nor masteries, nor pass them", () => {
+    expect(notAllocatableBecause(gated, plain, 4)).toMatch(/ascendancy/);
+    expect(notAllocatableBecause(gated, plain, 6)).toMatch(/cannot be allocated/);
+    expect(pathTo(gated, new Set([0]), plain, 7)).toBeNull();
   });
 });
 
