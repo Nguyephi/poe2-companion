@@ -629,7 +629,7 @@ export function TreeWorkspace({
                     className={small}
                     disabled={!setup || !onSaveAs}
                     title={
-                      onSaveAs ? undefined : "Delete a tab first: there is no room for another"
+                      onSaveAs ? undefined : "Delete a build first: there is no room for another"
                     }
                     onClick={() => onSaveAs?.(() => takeRef.current())}
                   >

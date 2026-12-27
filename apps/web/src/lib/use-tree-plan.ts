@@ -12,7 +12,9 @@ import {
   type Setup,
 } from "./tree-allocation";
 
-const storageKey = (planKey: string) => `poe2-tree-plan:${planKey}`;
+/** What the saved plans' keys start with. */
+export const PLAN_KEYS = "poe2-tree-plan:";
+const storageKey = (planKey: string) => `${PLAN_KEYS}${planKey}`;
 /** How many steps can be undone. */
 const MAX_UNDO = 100;
 
@@ -82,8 +84,17 @@ export function sanitize(
   return keepJoined(graph, allowed, setup, locked, base);
 }
 
+/** Plans as they were loaded. Saving one back could undo what another window has saved since. */
+const untouched = new WeakSet<PlanState>();
+
 /** The saved plan for this key, else the starting nodes. */
 function start(input: Input, planKey = input.planKey): PlanState {
+  const state = load(input, planKey);
+  untouched.add(state);
+  return state;
+}
+
+function load(input: Input, planKey: string): PlanState {
   const { graph, setup } = input;
   const held = input.memory?.get(planKey);
   const { base } = input;
@@ -185,7 +196,8 @@ export function useTreePlan(input: Input) {
   const { memory } = input;
   useEffect(() => {
     memory?.set(current.key, current);
-    if (setup) savePlan(current.key, current.allocated, current.locked, current.base);
+    if (setup && !untouched.has(current))
+      savePlan(current.key, current.allocated, current.locked, current.base);
   }, [memory, current, setup]);
 
   const added = useMemo(

@@ -6,19 +6,28 @@ import type { PassiveTree } from "@poe2/data/passive-tree";
 import { optimizeInWorker, type Optimize } from "@/lib/optimize-client";
 import {
   addPlanner,
+  closePlanner,
+  isOpen,
   loadPlanners,
   MAX_NAME,
   MAX_PLANNERS,
   nameOf,
   nextId,
+  openPlanner,
+  pinPlanner,
   planKeyOf,
+  PLANNERS_KEY,
   removePlanner,
   renamePlanner,
   savePlanners,
+  seasonsOf,
+  setSeason,
   type Planner,
 } from "@/lib/planner-store";
-import { savePlan } from "@/lib/use-tree-plan";
+import { PLAN_KEYS, savePlan } from "@/lib/use-tree-plan";
+import { BuildsDrawer, SeasonField } from "./builds-drawer";
 import { useCharacter } from "./character-provider";
+import { Cross } from "./icons";
 import { Panel } from "./panel";
 import { TreeWorkspace, type Memory, type Snapshot, type Tab } from "./tree-workspace";
 
@@ -86,17 +95,18 @@ function Tabs({
   const [planners, setPlanners] = useState(loadPlanners);
   // Chosen once: a build arriving from PoB2 must not take the user off the tab they are on.
   const [active, setChosen] = useState(() =>
-    character ? CHARACTER : tabOf(planners[0] as Planner),
+    character ? CHARACTER : tabOf(planners.find(isOpen) as Planner),
   );
   const [plans] = useState<Memory>(() => new Map());
   const [withGear, setWithGear] = useState(false);
   /** A tab waiting for its name before it is made: empty, or a copy of the tree that is open. */
   const [naming, setNaming] = useState<{ first: Snapshot; take(): Snapshot } | "new" | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
-  /** The planner waiting for a second click before it is deleted. */
-  const [deleting, setDeleting] = useState<number | null>(null);
+  const [drawer, setDrawer] = useState(false);
   const planner = planners.find((p) => tabOf(p) === active);
-  const ids = [CHARACTER, ...planners.map(tabOf)];
+  const tabs = planners.filter(isOpen);
+  const ids = [CHARACTER, ...tabs.map(tabOf)];
+  const seasons = seasonsOf(planners);
 
   /** A number may be used again: what was held for it goes. */
   const forget = (id: number) => {
@@ -122,17 +132,50 @@ function Tabs({
     focusNext.current = null;
   });
   const remove = (id: number) => {
-    if (deleting !== id) return setDeleting(id);
-    setDeleting(null);
     const list = removePlanner(planners, id);
     forget(id);
     keep(list);
-    open(planner?.id === id ? tabOf(list[0] as Planner) : active);
+    if (planner?.id !== id) return;
+    // A copy waiting for its name was of the tree that is gone.
+    setNaming((was) => (was === "new" ? was : null));
+    setChosen(tabOf(list.find(isOpen) as Planner));
+  };
+  // Another window changed the list: take it over, or the next save here would undo it.
+  useEffect(() => {
+    const listen = (event: StorageEvent) => {
+      // A plan changed there: what is held of it here is old.
+      if (event.key?.startsWith(PLAN_KEYS)) plans.delete(event.key.slice(PLAN_KEYS.length));
+      if (event.key !== PLANNERS_KEY && event.key !== null) return;
+      const list = loadPlanners();
+      for (const { id } of planners) if (!list.some((p) => p.id === id)) forget(id);
+      if (!planner) return setPlanners(list);
+      if (list.some((p) => p.id === planner.id)) {
+        // Closed over there, but still in use here.
+        return setPlanners(openPlanner(list, planner.id, planner.id));
+      }
+      setPlanners(list);
+      setNaming((was) => (was === "new" ? was : null));
+      setChosen(tabOf(list.find(isOpen) as Planner));
+    };
+    window.addEventListener("storage", listen);
+    return () => window.removeEventListener("storage", listen);
+  });
+  /** Takes the tab away; the build stays in the drawer. */
+  const close = (id: number) => {
+    const at = tabs.findIndex((p) => p.id === id);
+    const list = closePlanner(planners, id);
+    keep(list);
+    open(planner?.id === id ? tabOf((tabs[at + 1] ?? tabs[at - 1]) as Planner) : active);
+  };
+  const openBuild = (id: number) => {
+    keep(openPlanner(planners, id, planner?.id));
+    setDrawer(false);
+    open(`planner-${id}`);
   };
 
-  const create = (name: string) => {
+  const create = (name: string, season: string) => {
     const copy = naming === null || naming === "new" ? null : naming.take();
-    const list = addPlanner(planners, { ...copy, name });
+    const list = addPlanner(planners, { ...copy, name, season }, planner?.id);
     const made = list.at(-1) as Planner;
     if (copy) {
       const key = planKeyOf(made.id, copy.className);
@@ -173,6 +216,8 @@ function Tabs({
           copy={naming !== "new"}
           suggestion={naming === "new" ? `Planner ${nextId(planners)}` : naming.first.name}
           left={naming === "new" ? 0 : naming.first.left}
+          seasons={seasons}
+          season={character?.build.league ?? seasons[0] ?? ""}
           onCreate={create}
           onCancel={() => {
             focusNext.current = naming === "new" ? "new-tab" : "save-as-tab";
@@ -180,6 +225,15 @@ function Tabs({
           }}
         />
       )}
+      <button
+        id="your-builds"
+        type="button"
+        className="border border-b-0 border-line px-3 py-1.5 text-gold hover:border-gold"
+        aria-expanded={drawer}
+        onClick={() => setDrawer(!drawer)}
+      >
+        Your builds ({planners.length})
+      </button>
       <div
         role="tablist"
         aria-label="Trees"
@@ -245,17 +299,16 @@ function Tabs({
               >
                 {name}
               </button>
-              {own && planners.length > 1 && (
+              {own && tabs.length > 1 && (
                 <button
                   type="button"
-                  className="mr-1 px-2 py-1 text-muted hover:text-danger"
-                  aria-label={`${deleting === own.id ? "Really delete" : "Delete"} ${name}`}
-                  title={`Delete ${name}`}
-                  onBlur={() => setDeleting(null)}
-                  // The second click of a double click is not an answer to "Delete?".
-                  onClick={(event) => event.detail > 1 || remove(own.id)}
+                  className="mr-1 px-2 py-1 text-muted hover:text-gold"
+                  aria-label={`Close ${name}`}
+                  title="Close the tab. The build stays in Your builds."
+                  // A double click must not close the tab that slides into its place.
+                  onClick={(event) => event.detail > 1 || close(own.id)}
                 >
-                  {deleting === own.id ? <span className="text-danger">Delete?</span> : <Trash />}
+                  <Cross />
                 </button>
               )}
             </div>
@@ -276,7 +329,8 @@ function Tabs({
     </div>
   );
 
-  return tab ? (
+  // Beside the workspace, not in the bar: the bar is made anew with every tab.
+  const page = tab ? (
     <TreeWorkspace
       key={active}
       tree={tree}
@@ -307,6 +361,27 @@ function Tabs({
       </div>
     </div>
   );
+  return (
+    <>
+      {page}
+      {drawer && (
+        <BuildsDrawer
+          planners={planners}
+          active={planner?.id}
+          onOpen={openBuild}
+          onPin={(id, on) => keep(pinPlanner(planners, id, on))}
+          onEdit={(id, name, season) =>
+            keep(setSeason(renamePlanner(planners, id, name), id, season))
+          }
+          onDelete={remove}
+          onClose={() => {
+            focusNext.current = "your-builds";
+            setDrawer(false);
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 /** Asks what to call a new tab: nothing is made until it is confirmed. */
@@ -315,18 +390,22 @@ function NameForm(props: {
   suggestion: string;
   /** How many nodes the new tab cannot hold. */
   left: number;
-  onCreate(name: string): void;
+  seasons: readonly string[];
+  /** What to suggest: the season being played, as far as we know. */
+  season: string;
+  onCreate(name: string, season: string): void;
   onCancel(): void;
 }) {
   const id = useId();
   const [name, setName] = useState(props.suggestion);
+  const [season, setSeason] = useState(props.season);
   return (
     <form
       aria-label={props.copy ? "Save as a new tab" : "New tab"}
       className="mb-1 flex w-full flex-wrap items-center gap-2 border border-gold bg-surface p-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (name.trim()) props.onCreate(name);
+        if (name.trim()) props.onCreate(name, season);
       }}
       onKeyDown={(event) => event.key === "Escape" && props.onCancel()}
     >
@@ -341,6 +420,7 @@ function NameForm(props: {
         onFocus={(event) => event.target.select()}
         onChange={(event) => setName(event.target.value)}
       />
+      <SeasonField seasons={props.seasons} value={season} onChange={setSeason} />
       <button type="submit" className="btn" disabled={!name.trim()}>
         {props.copy ? "Save tab" : "Create tab"}
       </button>
@@ -354,21 +434,5 @@ function NameForm(props: {
         </p>
       )}
     </form>
-  );
-}
-
-function Trash() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-    </svg>
   );
 }

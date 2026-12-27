@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, open, receive } from "@/test/fake-helper";
 import type { Optimize } from "@/lib/optimize-client";
@@ -69,6 +77,15 @@ const clickMap = (x = 400, y = 300) => {
 const hoverMap = (x = 400, y = 300) =>
   fireEvent.pointerMove(theMap(), { clientX: x, clientY: y, pointerId: 1 });
 const press = (key: string, extra = {}) => fireEvent.keyDown(document.body, { key, ...extra });
+const drawer = () => screen.getByRole("dialog", { name: "Your builds" });
+const openDrawer = () => fireEvent.click(screen.getByRole("button", { name: /^Your builds/ }));
+/** Deletes a build from the drawer, and closes the drawer. */
+const deleteBuild = (name: string) => {
+  openDrawer();
+  fireEvent.click(within(drawer()).getByRole("button", { name: `Delete ${name}` }));
+  fireEvent.click(within(drawer()).getByRole("button", { name: `Really delete ${name}` }));
+  fireEvent.click(within(drawer()).getByRole("button", { name: "Close" }));
+};
 const newTab = (name?: string) => {
   fireEvent.click(screen.getByRole("button", { name: "New planner" }));
   const box = screen.getByLabelText("Name the new tab");
@@ -250,8 +267,7 @@ describe("Passive tree viewer", () => {
     await search();
     newTab();
     openTab("My character");
-    fireEvent.click(screen.getByRole("button", { name: "Delete Planner 2" }));
-    fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 2" }));
+    deleteBuild("Planner 2");
     expect(screen.getByRole("tab", { name: "My character" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -348,6 +364,7 @@ describe("Passive tree viewer", () => {
 
     openTab("Planner 1");
     expect(screen.getByLabelText("Class")).toHaveValue("Shadow");
+    openDrawer();
     fireEvent.click(screen.getByRole("button", { name: "Delete Planner 1" }));
     expect(screen.getByRole("tab", { name: "Planner 1" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 1" }));
@@ -412,13 +429,155 @@ describe("Passive tree viewer", () => {
   it("deletes a planner that is not open without leaving the one that is", async () => {
     show();
     await search();
+    openDrawer();
     expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
+    openDrawer();
     newTab();
-    fireEvent.click(screen.getByRole("button", { name: "Delete Planner 1" }));
-    fireEvent.click(screen.getByRole("button", { name: "Really delete Planner 1" }));
+    deleteBuild("Planner 1");
 
     expect(screen.queryByRole("tab", { name: "Planner 1" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Planner 2" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("closes a tab without losing the build, and opens it again from the drawer", async () => {
+    show();
+    await search();
+    expect(screen.queryByRole("button", { name: /^Close/ })).not.toBeInTheDocument();
+    chooseClass("Shadow");
+    newTab("Bow test");
+    openTab("Planner 1");
+    fireEvent.click(screen.getByRole("button", { name: "Close Planner 1" }));
+
+    expect(screen.queryByRole("tab", { name: "Planner 1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Bow test" })).toHaveAttribute("aria-selected", "true");
+
+    openDrawer();
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Open Planner 1" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Planner 1" })).toHaveFocus();
+    expect(screen.getByLabelText("Class")).toHaveValue("Shadow");
+  });
+
+  it("does not delete a build when Enter is held on its button", async () => {
+    show();
+    await search();
+    newTab();
+    openDrawer();
+    const trash = within(drawer()).getByRole("button", { name: "Delete Planner 2" });
+    expect(fireEvent.keyDown(trash, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(trash, { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  it("takes over builds made or deleted in another window", async () => {
+    show();
+    await search();
+    newTab("Mine");
+    const elsewhere = (list: object[]) => {
+      localStorage.setItem("poe2-tree-planners", JSON.stringify(list));
+      fireEvent(window, new StorageEvent("storage", { key: "poe2-tree-planners" }));
+    };
+    const build = (id: number, name: string) => ({ id, name, className: "", ascendancy: "" });
+    elsewhere([build(1, "First"), build(2, "Mine"), build(3, "Theirs")]);
+    expect(screen.getByRole("tab", { name: "Mine" })).toHaveAttribute("aria-selected", "true");
+    newTab("Next");
+    expect(localStorage.getItem("poe2-tree-planners")).toContain("Theirs");
+
+    elsewhere([build(1, "First")]);
+    expect(screen.getByRole("tab", { name: "First" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("does not write an old plan over the one another window saved", async () => {
+    show();
+    await search();
+    chooseClass("Witch");
+    chooseClass("Shadow");
+    const key = "poe2-tree-plan:planner:1:Witch";
+    const theirs = JSON.stringify({ nodes: [1, 2, 3], base: [] });
+    localStorage.setItem(key, theirs);
+    fireEvent(window, new StorageEvent("storage", { key }));
+    chooseClass("Witch");
+    expect(localStorage.getItem(key)).toBe(theirs);
+  });
+
+  it("closes only the edit form on Escape, and leaves other text boxes their own", async () => {
+    show();
+    await search();
+    // In the app React listens on the document itself, so stopping an event does not keep it from
+    // the drawer's own listener there.
+    const escape = (element: HTMLElement) => {
+      const event = createEvent.keyDown(element, { key: "Escape" });
+      event.stopPropagation = () => undefined;
+      fireEvent(element, event);
+    };
+    openDrawer();
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Edit Planner 1" }));
+    // A browser lets React take the button away before the drawer's listener runs.
+    const cancel = within(drawer()).getByRole("button", { name: "Cancel" });
+    const gone = vi.spyOn(HTMLElement.prototype, "contains").mockReturnValue(false);
+    escape(cancel);
+    gone.mockRestore();
+    expect(within(drawer()).queryByLabelText("Name")).not.toBeInTheDocument();
+    expect(drawer()).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Planner 1" }), { key: "F2" });
+    escape(screen.getByLabelText(/^New name for/));
+    expect(drawer()).toBeInTheDocument();
+  });
+
+  it("drops the save form when the build it copies is deleted", async () => {
+    show();
+    await search();
+    newTab("Copied");
+    chooseClass("Witch");
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new tab" }));
+    deleteBuild("Copied");
+    expect(screen.queryByLabelText("Save this tree as")).not.toBeInTheDocument();
+  });
+
+  it("closes the drawer on Escape from the tree as well", async () => {
+    show();
+    await search();
+    openDrawer();
+    press("Escape");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("puts a new build in the character's season, and lets the user change it", async () => {
+    storeSampleCharacter();
+    show();
+    await search();
+    newTab("Bow test");
+    openDrawer();
+    const season = within(drawer()).getByRole("region", { name: "Conquerors of Wraeclast" });
+    fireEvent.click(within(season).getByRole("button", { name: "Edit Bow test" }));
+    fireEvent.change(within(drawer()).getByLabelText("Season"), { target: { value: "Next" } });
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Save" }));
+    expect(
+      within(within(drawer()).getByRole("region", { name: "Next" })).getByText("Bow test"),
+    ).toBeInTheDocument();
+    expect(
+      within(within(drawer()).getByRole("region", { name: "No season" })).getByText("Planner 1"),
+    ).toBeInTheDocument();
+  });
+
+  it("pins favourites, searches, and closes the drawer on Escape", async () => {
+    show();
+    await search();
+    newTab("Bow test");
+    openDrawer();
+    const box = within(drawer()).getByRole("searchbox", { name: "Search your builds" });
+    expect(box).toHaveFocus();
+    fireEvent.click(within(drawer()).getByRole("button", { name: "Favourite Bow test" }));
+    expect(
+      within(within(drawer()).getByRole("region", { name: "Favourites" })).getByText("Bow test"),
+    ).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "planner" } });
+    expect(within(drawer()).queryByText("Bow test")).not.toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "zzz" } });
+    expect(within(drawer()).getByText(/No build matches/)).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Your builds/ })).toHaveFocus();
   });
 
   it("shows in the hover box how the stats would change, and again after a click", async () => {
@@ -448,7 +607,8 @@ describe("Passive tree viewer", () => {
     show();
     await search();
     newTab();
-    const trash = () => screen.getByRole("button", { name: /delete Planner 2$/i });
+    openDrawer();
+    const trash = () => within(drawer()).getByRole("button", { name: /delete Planner 2$/i });
     fireEvent.click(trash(), { detail: 1 });
     fireEvent.click(trash(), { detail: 2 });
     expect(screen.getByRole("tab", { name: "Planner 2" })).toBeInTheDocument();
