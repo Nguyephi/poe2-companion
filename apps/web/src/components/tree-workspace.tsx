@@ -68,6 +68,7 @@ export function TreeWorkspace({
   withGear,
   onWithGear,
   onSaveAs,
+  onNewTab,
 }: {
   tree: PassiveTree;
   tab: Tab;
@@ -85,6 +86,8 @@ export function TreeWorkspace({
    * there is no room for another.
    */
   onSaveAs: ((take: () => Snapshot) => void) | null;
+  /** Starts an empty tab, for any class; null when there is no room. */
+  onNewTab: (() => void) | null;
 }) {
   const own = tab.kind === "character";
   const tabId = own ? "tab-character" : `tab-planner-${tab.planner.id}`;
@@ -476,8 +479,10 @@ export function TreeWorkspace({
           : "Choose a class to start."}
     </p>
   );
+  const menu =
+    "w-44 cursor-pointer border border-gold-deep bg-background p-1.5 text-base text-foreground hover:border-gold disabled:cursor-default disabled:opacity-50";
   const controls = (
-    <div className="flex w-max flex-col gap-1 border border-line bg-surface/90 p-2 text-xs">
+    <div className="flex w-max max-w-[calc(100vw-4rem)] flex-col gap-1 border border-line bg-surface/90 p-2 text-xs">
       {tab.kind === "character" ? (
         <p className="px-1 text-sm">
           {className ?? "Unknown class"}
@@ -485,35 +490,52 @@ export function TreeWorkspace({
           {tab.character.build.level ? ` · level ${tab.character.build.level}` : ""}
         </p>
       ) : (
-        <div className="flex gap-1">
-          <select
-            aria-label="Class"
-            className="w-28 border border-line bg-background p-1 text-sm"
-            value={tab.planner.className}
-            onChange={(event) => choose({ className: event.target.value, ascendancy: "" })}
-          >
-            <option value="">Class…</option>
-            {tree.classes.map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
+        <div className="flex flex-wrap gap-2">
+          <label className="flex flex-col text-gold">
+            Class
+            <select
+              className={menu}
+              value={tab.planner.className}
+              onChange={(event) => choose({ className: event.target.value, ascendancy: "" })}
+            >
+              <option value="">Pick a class…</option>
+              {tree.classes.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col text-gold">
+            Ascendancy
+            <select
+              className={menu}
+              value={tab.planner.ascendancy}
+              disabled={ascendancies.length === 0}
+              onChange={(event) => choose({ ascendancy: event.target.value })}
+            >
+              <option value="">
+                {className && ascendancies.length === 0 ? "None in the game yet" : "No ascendancy"}
               </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ascendancy"
-            className="w-40 border border-line bg-background p-1 text-sm"
-            value={tab.planner.ascendancy}
-            disabled={ascendancies.length === 0}
-            onChange={(event) => choose({ ascendancy: event.target.value })}
-          >
-            <option value="">No ascendancy</option>
-            {ascendancies.map((a) => (
-              <option key={a.id}>{a.name}</option>
-            ))}
-          </select>
+              {ascendancies.map((a) => (
+                <option key={a.id}>{a.name}</option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
       {summary}
+      {own && (
+        <button
+          type="button"
+          id="plan-another"
+          className="w-fit px-1 text-sm text-gold underline disabled:opacity-40"
+          disabled={!onNewTab}
+          onClick={() => onNewTab?.()}
+        >
+          Plan another class
+        </button>
+      )}
     </div>
   );
 

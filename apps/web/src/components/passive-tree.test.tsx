@@ -439,6 +439,23 @@ describe("Passive tree viewer", () => {
     expect(screen.getByRole("tab", { name: "Planner 2" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("starts a plan for another class from the character's tab", async () => {
+    storeSampleCharacter();
+    show();
+    await search();
+    const another = () => screen.getByRole("button", { name: "Plan another class" });
+    fireEvent.click(another());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(another()).toHaveFocus();
+    fireEvent.click(another());
+    fireEvent.click(screen.getByRole("button", { name: "Create tab" }));
+    chooseClass("Witch");
+    expect(screen.getByLabelText("Ascendancy")).toBeEnabled();
+    chooseClass("Marauder");
+    expect(screen.getByLabelText("Ascendancy")).toBeDisabled();
+    expect(screen.getByRole("option", { name: "None in the game yet" })).toBeInTheDocument();
+  });
+
   it("closes a tab without losing the build, and opens it again from the drawer", async () => {
     show();
     await search();

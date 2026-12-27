@@ -1,35 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
 import { sourceLabel } from "@/lib/synced-label";
-import { useWeaponLines, withLines } from "@/lib/use-weapon-lines";
+import { useEquipped } from "@/lib/use-equipped";
 import { useCharacter } from "./character-provider";
 import { Equipment } from "./equipment";
 import { Panel } from "./panel";
-
-const WEAPON_SLOTS = new Set(["Weapon 1", "Weapon 2"]);
 
 /** The imported character's gear, with the weapon lines PoB2 codes lack filled in from game data. */
 export function CharacterGear() {
   const { character } = useCharacter();
   const build = character?.build;
-  const weapons = useMemo(
-    () => (build?.equipped ?? []).filter((entry) => WEAPON_SLOTS.has(entry.slot)),
-    [build],
-  );
-  const lines = useWeaponLines(
-    weapons.map((entry) => entry.item),
-    weapons.length > 0,
-  );
-  const equipped = useMemo(
-    () =>
-      (build?.equipped ?? []).map((entry) => {
-        const at = weapons.indexOf(entry);
-        return at === -1 ? entry : { ...entry, item: withLines(entry.item, lines[at]) };
-      }),
-    [build, weapons, lines],
-  );
+  const equipped = useEquipped(build);
 
   if (!character || !build) {
     return (

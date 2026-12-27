@@ -5,6 +5,7 @@ import { useCharacter } from "./character-provider";
 import { Equipment } from "./equipment";
 import { Panel } from "./panel";
 import { sourceLabel } from "@/lib/synced-label";
+import { useEquipped } from "@/lib/use-equipped";
 
 function ImportForm({ onDone, onCancel }: { onDone(): void; onCancel?: () => void }) {
   const { importCode } = useCharacter();
@@ -69,6 +70,7 @@ export function MyCharacter() {
   const { character, remove } = useCharacter();
   const [replacing, setReplacing] = useState(false);
   const { build, importedAt, source } = character ?? {};
+  const equipped = useEquipped(build);
 
   const facts = build
     ? [
@@ -102,7 +104,7 @@ export function MyCharacter() {
                 </div>
               ))}
             </dl>
-            <Equipment equipped={build.equipped} />
+            <Equipment equipped={equipped} />
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted">
                 {source ? sourceLabel(source, importedAt) : null}

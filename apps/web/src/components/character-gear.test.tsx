@@ -81,6 +81,38 @@ describe("Equipped gear page", () => {
     expect(within(tip).getByText("14.00%")).toBeInTheDocument();
   });
 
+  it("draws each slot by what is in it, and a faint shape in an empty one", async () => {
+    storeSampleCharacter();
+    show();
+    const drawn = (name: RegExp) =>
+      screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("data-kind");
+    expect(drawn(/^Helmet: /)).toBe("helmet");
+    expect(drawn(/^Flask 1: /)).toBe("life-flask");
+    expect(drawn(/^Flask 2: /)).toBe("mana-flask");
+    expect(screen.getByText("Charm 3: empty")).toBeInTheDocument();
+  });
+
+  it("opens a tooltip with a tap, keeps it while a finger scrolls it, and closes it outside", () => {
+    storeSampleCharacter();
+    show();
+    const helmet = screen.getByRole("button", { name: /^Helmet: / });
+    const slot = helmet.closest("li")!;
+    const touch = (type: string) => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: document.body });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      fireEvent(slot, event);
+    };
+    touch("pointerover");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.click(helmet);
+    touch("pointerout");
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("tooltip"));
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
   it("asks for weapon lines only for weapons", () => {
     const spy = vi.fn((url: string, init: RequestInit) =>
       POST(new Request(`http://localhost${url}`, init)),

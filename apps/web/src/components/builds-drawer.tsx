@@ -159,7 +159,8 @@ export function BuildsDrawer({
         box.current?.focus();
       }}
     >
-      <div className="border-b border-line p-4">
+      <div aria-hidden className="tiles pointer-events-none absolute inset-0 opacity-[0.05]" />
+      <div className="relative border-b border-line p-4">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-xl font-semibold text-gold">Your builds</h2>
           <button type="button" className="px-2 text-muted hover:text-gold" onClick={onClose}>
@@ -178,7 +179,7 @@ export function BuildsDrawer({
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-4">
         {groups.length === 0 && <p className="text-muted">No build matches “{query.trim()}”.</p>}
         {groups.map((group, at) => (
           <section key={`${at}:${group.title}`} aria-label={group.title} className="mb-6">

@@ -118,6 +118,8 @@ function Tabs({
   };
   // The id of what to focus once the bar has been redrawn.
   const focusNext = useRef<string | null>(null);
+  /** The button a new tab was asked for with, to go back to if it is cancelled. */
+  const asked = useRef("new-tab");
   const open = (id: string) => {
     // Already open: nothing redraws, so focus it now and leave no request waiting.
     if (id === active) return document.getElementById(`tab-${id}`)?.focus();
@@ -220,7 +222,7 @@ function Tabs({
           season={character?.build.league ?? seasons[0] ?? ""}
           onCreate={create}
           onCancel={() => {
-            focusNext.current = naming === "new" ? "new-tab" : "save-as-tab";
+            focusNext.current = naming === "new" ? asked.current : "save-as-tab";
             setNaming(null);
           }}
         />
@@ -322,7 +324,10 @@ function Tabs({
         aria-label="New planner"
         title="New planner"
         disabled={planners.length >= MAX_PLANNERS}
-        onClick={() => setNaming("new")}
+        onClick={() => {
+          asked.current = "new-tab";
+          setNaming("new");
+        }}
       >
         +
       </button>
@@ -341,6 +346,14 @@ function Tabs({
       plans={plans}
       withGear={withGear}
       onWithGear={setWithGear}
+      onNewTab={
+        planners.length < MAX_PLANNERS
+          ? () => {
+              asked.current = "plan-another";
+              setNaming("new");
+            }
+          : null
+      }
       onSaveAs={
         planners.length < MAX_PLANNERS ? (take) => setNaming({ first: take(), take }) : null
       }
